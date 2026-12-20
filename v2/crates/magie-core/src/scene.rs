@@ -1,3 +1,4 @@
+use crate::ir::PlaneKind;
 use crate::rune::GlyphToken;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +35,8 @@ pub struct ClassScene {
     pub center_x: f64,
     pub center_y: f64,
     pub class_name: String,
+    #[serde(default)]
+    pub plane_kind: PlaneKind,
     pub package: String,
     pub commands: Vec<DrawCmd>,
     pub zones: Vec<ZoneHitbox>,
@@ -81,6 +84,8 @@ pub enum DrawCmd {
         cy: f64,
         r: f64,
         class_name: String,
+        #[serde(default)]
+        plane_kind: PlaneKind,
         name_tokens: Vec<GlyphToken>,
         summary: String,
         seed: u32,
@@ -146,6 +151,10 @@ pub enum DrawCmd {
         is_section_header: bool,
         #[serde(default)]
         draw_start_divider: bool,
+        #[serde(default)]
+        is_error: bool,
+        #[serde(default)]
+        source_line: Option<usize>,
     },
     /// Swappable arcane delimiter glyph (major section seal `sep.section` or statement/field dot `sep.stmt`)
     DelimiterGlyph {

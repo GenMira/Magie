@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GlyphPack } from '../core/glyphPack';
-import type { ClassFile, GrimoireProject, Visibility } from '../core/types';
+import type { ClassFile, Diagnostic, GrimoireProject, PlaneKind, Visibility } from '../core/types';
+import { MethodsMonacoEditor } from './MethodsMonacoEditor';
 import { previewLineTokens } from '../core/wasmBridge';
 import { GlyphIcon } from '../renderer/SkimaCircleRenderer';
 
@@ -10,6 +11,8 @@ interface ZoneInspectorProps {
   selectedZoneId: string | null;
   autoFocusNonce: number;
   glyphPack: GlyphPack;
+  inkTheme: 'dark' | 'light';
+  diagnostics: Diagnostic[];
   onUpdateFile: (updater: (file: ClassFile) => ClassFile) => void;
   onSelectZone: (zoneId: string) => void;
   onRequestFocus: () => void;
@@ -52,6 +55,8 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
   selectedZoneId,
   autoFocusNonce,
   glyphPack,
+  inkTheme,
+  diagnostics,
   onUpdateFile,
   onSelectZone,
   onRequestFocus,
@@ -75,7 +80,11 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
   // Auto-select section matching clicked zone on the magic circle
   const activeSection = useMemo(() => {
     if (!selectedZoneId) return section;
-    if (selectedZoneId.endsWith(':core') || selectedZoneId.startsWith('inv:')) return 'core';
+    if (
+      selectedZoneId.endsWith(':core') ||
+      selectedZoneId.startsWith('inv:') ||
+      selectedZoneId.startsWith(`${activeFile.id}:variant:`)
+    ) return 'core';
     if (selectedZoneId.startsWith('fld:') || selectedZoneId.startsWith('moon:')) return 'fields';
     if (
       selectedZoneId.startsWith('imp:') ||
@@ -86,13 +95,21 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
     )
       return 'hex';
     if (selectedZoneId.startsWith('ctor:')) return 'ctor';
-    if (selectedZoneId.startsWith('m:')) return 'methods';
+    if (selectedZoneId.startsWith('m:') || selectedZoneId.startsWith('buffer:') || selectedZoneId.endsWith(':methods')) {
+      return 'methods';
+    }
     return section;
-  }, [selectedZoneId, section]);
+  }, [activeFile.id, selectedZoneId, section]);
 
   const otherClasses = project.files
     .filter((f) => f.id !== activeFile.id)
     .map((f) => f.class_name);
+
+  const baseClasses = project.files.filter((f) => f.id !== activeFile.id && (f.kind ?? 'class') === 'class');
+  const availableInterfaces = project.files
+    .filter((f) => f.id !== activeFile.id && f.kind === 'interface')
+    .map((f) => ({ id: f.id, name: f.package && f.package !== activeFile.package ? `${f.package}.${f.class_name}` : f.class_name }))
+    .filter((f) => !activeFile.implements.includes(f.name) && !activeFile.implements.includes(`${activeFile.package}.${f.name}`));
 
   return (
     <div className="drawer-body zone-inspector">
@@ -115,9 +132,12 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
               setSection(k);
               if (k === 'core') onSelectZone(`${activeFile.id}:core`);
               if (k === 'hex') onSelectZone(`${activeFile.id}:package`);
-              if (k === 'ctor' && activeFile.constructor) onSelectZone(activeFile.constructor.id);
-              if (k === 'methods' && activeFile.methods[0]) onSelectZone(activeFile.methods[0].id);
-              if (k === 'fields' && activeFile.fields[0]) onSelectZone(activeFile.fields[0].id);
+              if (k === 'ctor') onSelectZone(activeFile.constructor?.id ?? `ctor:${activeFile.id}`);
+              if (k === 'methods' && activeSection !== 'methods') {
+                const firstMethod = activeFile.kind === 'enum' ? undefined : activeFile.methods[0];
+                onSelectZone(firstMethod?.id ?? `${activeFile.id}:methods`);
+              }
+              if (k === 'fields') onSelectZone(activeFile.fields[0]?.id ?? `fld:${activeFile.id}`);
             }}
           >
             {label}
@@ -130,10 +150,10 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
         <div className="zone-card">
           <div className="card-head">
             <span className="o-tag core">中央の主円</span>
-            <strong>クラス宣言 ＆ 不変条件 (Contract)</strong>
+            <strong>平面宣言 ＆ 不変条件 (Contract)</strong>
           </div>
           <label className="field-label">
-            クラス名
+            平面名
             <input
               className="text-in"
               value={activeFile.class_name}
@@ -146,6 +166,21 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
             />
           </label>
           <label className="field-label">
+            平面種別
+            <select
+              className="text-in"
+              value={activeFile.kind ?? 'class'}
+              onChange={(e) => {
+                const kind = e.target.value as PlaneKind;
+                onUpdateFile((file) => ({ ...file, kind }));
+              }}
+            >
+              <option value="class">class</option>
+              <option value="interface">interface</option>
+              <option value="enum">enum</option>
+            </select>
+          </label>
+          <label className="field-label">
             銘文 / 説明
             <input
               className="text-in"
@@ -153,6 +188,59 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
               onChange={(e) => onUpdateFile((f) => ({ ...f, summary: e.target.value }))}
             />
           </label>
+
+          {activeFile.kind === 'enum' && (
+            <>
+              <div className="sub-head">
+                <span>列挙子</span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => onUpdateFile((file) => {
+                    const variants = file.enum_variants ?? [];
+                    let n = variants.length + 1;
+                    while (variants.includes(`Variant${n}`)) n++;
+                    return { ...file, enum_variants: [...variants, `Variant${n}`] };
+                  })}
+                >
+                  + 列挙子追加
+                </button>
+              </div>
+              {(activeFile.enum_variants ?? []).map((variant, index) => {
+                const zoneId = `${activeFile.id}:variant:${index}`;
+                return (
+                  <div key={zoneId} className={`item-box item-row ${selectedZoneId === zoneId ? 'sel' : ''}`}>
+                    <input
+                      className="text-in mono"
+                      aria-label={`列挙子 ${index + 1}`}
+                      value={variant}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        onUpdateFile((file) => ({
+                          ...file,
+                          enum_variants: file.enum_variants?.map((value, i) => i === index ? name : value),
+                        }));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-del"
+                      aria-label={`${variant} を削除`}
+                      onClick={() => {
+                        if (selectedZoneId?.startsWith(`${activeFile.id}:variant:`)) onSelectZone(`${activeFile.id}:core`);
+                        onUpdateFile((file) => ({
+                          ...file,
+                          enum_variants: file.enum_variants?.filter((_, i) => i !== index),
+                        }));
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          )}
 
           <div className="sub-head">
             <span>不変条件（コンストラクタ・メソッド後に自動検証）</span>
@@ -497,10 +585,11 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                 }
               >
                 <option value="">（継承なし）</option>
-                {otherClasses.map((cn) => (
-                  <option key={cn} value={cn}>
-                    {cn}
-                  </option>
+                {activeFile.extends && !baseClasses.some((f) => f.class_name === activeFile.extends) && (
+                  <option value={activeFile.extends}>{activeFile.extends}</option>
+                )}
+                {baseClasses.map((f) => (
+                  <option key={f.id} value={f.class_name}>{f.class_name}</option>
                 ))}
               </select>
               {activeFile.extends && (
@@ -514,6 +603,43 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
               )}
             </div>
           </label>
+
+          <label className="field-label">
+            implements (interface)
+            <select
+              className="text-in mono"
+              value=""
+              disabled={availableInterfaces.length === 0}
+              onChange={(e) => {
+                const name = e.target.value;
+                if (name) onUpdateFile((file) => ({ ...file, implements: [...file.implements, name] }));
+              }}
+            >
+              <option value="">{availableInterfaces.length ? '+ インターフェース追加' : '追加できるインターフェースがありません'}</option>
+              {availableInterfaces.map((f) => (
+                <option key={f.id} value={f.name}>{f.name}</option>
+              ))}
+            </select>
+          </label>
+          {activeFile.implements.map((name, index) => (
+            <div key={`${name}:${index}`} className={`item-box item-row ${selectedZoneId === `${activeFile.id}:implements:${index}` ? 'sel' : ''}`}>
+              <code className="implements-name">{name}</code>
+              <button
+                type="button"
+                className="btn-del"
+                aria-label={`${name} を削除`}
+                onClick={() => {
+                  onSelectZone(`${activeFile.id}:package`);
+                  onUpdateFile((file) => ({
+                    ...file,
+                    implements: file.implements.filter((_, i) => i !== index),
+                  }));
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
 
           <div className="sub-head">
             <span>import 宣言（下三角・辺2〜3）</span>
@@ -777,176 +903,22 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
         </div>
       )}
 
-      {/* 5. OUTERMOST RING: Methods */}
       {activeSection === 'methods' && (
-        <div className="zone-card">
-          <div className="card-head">
-            <span className="o-tag method">最外円環</span>
-            <strong>メソッド群</strong>
-            <button
-              type="button"
-              className="mini-btn"
-              onClick={() => {
-                const newId = `m:method_${Date.now()}`;
-                onUpdateFile((f) => ({
-                  ...f,
-                  methods: [
-                    ...f.methods,
-                    {
-                      id: newId,
-                      name: `action${f.methods.length + 1}`,
-                      return_type: 'void',
-                      params: [],
-                      visibility: 'public',
-                      is_static: false,
-                      body: ['printf("invoked\\n")'],
-                    },
-                  ],
-                }));
-                onSelectZone(newId);
-              }}
-            >
-              + メソッド追加
-            </button>
-          </div>
-
-          {activeFile.methods.map((m, mi) => {
-            const isSelectedMethod =
-              selectedZoneId === m.id || (selectedZoneId?.startsWith(`${m.id}:`) ?? false);
-            return (
-              <div key={m.id} className={`item-box ${isSelectedMethod ? 'sel' : ''}`}>
-                <div className="item-row">
-                  <input
-                    className="text-in mono w-sm"
-                    value={m.return_type}
-                    title="戻り値型"
-                    onChange={(e) =>
-                      onUpdateFile((f) => ({
-                        ...f,
-                        methods: f.methods.map((x, i) =>
-                          i === mi ? { ...x, return_type: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                  />
-                  <input
-                    ref={selectedZoneId === m.id ? selectedInputRef : undefined}
-                    className="text-in mono"
-                    value={m.name}
-                    title="メソッド名"
-                    onChange={(e) =>
-                      onUpdateFile((f) => ({
-                        ...f,
-                        methods: f.methods.map((x, i) =>
-                          i === mi ? { ...x, name: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="mini-btn"
-                    onClick={() =>
-                      onUpdateFile((f) => ({
-                        ...f,
-                        methods: f.methods.map((x, i) =>
-                          i === mi ? { ...x, body: [...x.body, ''] } : x,
-                        ),
-                      }))
-                    }
-                  >
-                    + 行
-                  </button>
-                  {!(activeFile.is_entry && m.name === 'main') && (
-                    <button
-                      type="button"
-                      className="btn-del"
-                      onClick={() =>
-                        onUpdateFile((f) => ({
-                          ...f,
-                          methods: f.methods.filter((_, i) => i !== mi),
-                        }))
-                      }
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-
-                {m.body.map((line, li) => {
-                  const lineZone = `${m.id}:L${li + 1}`;
-                  return (
-                    <div
-                      key={li}
-                      className={`method-line-box ${selectedZoneId === lineZone ? 'sel-line' : ''}`}
-                      onClick={() => onSelectZone(lineZone)}
-                    >
-                      <div className="item-row">
-                        <span className="ln-chip">L{li + 1}</span>
-                        <input
-                          ref={selectedZoneId === lineZone ? selectedInputRef : undefined}
-                          className="text-in mono"
-                          value={line}
-                          onChange={(e) =>
-                            onUpdateFile((f) => ({
-                              ...f,
-                              methods: f.methods.map((x, i) =>
-                                i === mi
-                                  ? {
-                                      ...x,
-                                      body: x.body.map((b, j) =>
-                                        j === li ? e.target.value : b,
-                                      ),
-                                    }
-                                  : x,
-                              ),
-                            }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const insertAt = e.shiftKey ? li : li + 1;
-                              onUpdateFile((f) => ({
-                                ...f,
-                                methods: f.methods.map((x, i) => {
-                                  if (i !== mi) return x;
-                                  const next = [...x.body];
-                                  next.splice(insertAt, 0, '');
-                                  return { ...x, body: next };
-                                }),
-                              }));
-                              onSelectZone(`${m.id}:L${insertAt + 1}`);
-                              onRequestFocus();
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn-del"
-                          onClick={() =>
-                            onUpdateFile((f) => ({
-                              ...f,
-                              methods: f.methods.map((x, i) =>
-                                i === mi
-                                  ? { ...x, body: x.body.filter((_, j) => j !== li) }
-                                  : x,
-                              ),
-                            }))
-                          }
-                        >
-                          ×
-                        </button>
-                      </div>
-                      {selectedZoneId === lineZone && (
-                        <MiniRunePreview project={project} line={line} glyphPack={glyphPack} />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+        activeFile.kind === 'enum' ? (
+          <p className="muted-note">enum 平面の列挙子は「主円」で編集でき、「副円」に表示されます。</p>
+        ) : (
+          <MethodsMonacoEditor
+            key={activeFile.id}
+            project={project}
+            activeFile={activeFile}
+            selectedZoneId={selectedZoneId}
+            autoFocusNonce={autoFocusNonce}
+            inkTheme={inkTheme}
+            diagnostics={diagnostics}
+            onUpdateFile={onUpdateFile}
+            onSelectZone={onSelectZone}
+          />
+        )
       )}
     </div>
   );

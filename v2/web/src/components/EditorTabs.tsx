@@ -25,10 +25,10 @@ export const EditorTabs: React.FC<EditorTabsProps> = ({
       <div
         className={`editor-tab deploy-tab ${viewMode === 'deploy' ? 'active' : ''}`}
         onClick={onSelectDeploy}
-        title="全クラスを統合した大魔法陣（術式展開ビュー）"
+        title="全クラスを統合した大魔法陣（全体描画）"
       >
         <span className="tab-sigil">✡</span>
-        <span className="tab-title">術式展開</span>
+        <span className="tab-title">全体描画</span>
         <span className="tab-pkg">ALL ({files.length})</span>
       </div>
 

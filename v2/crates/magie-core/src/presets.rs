@@ -1,6 +1,6 @@
 use crate::ir::{
     ClassFile, ConstructorDef, FieldDef, GrimoireProject, ImportEntry, InvariantDef, MethodDef,
-    ParamDef, StructDef, StructMember, Visibility,
+    ParamDef, PlaneKind, StructDef, StructMember, Visibility,
 };
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                 entry_class: "Main".into(),
                 files: vec![
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "school/Student.magie".into(),
                         package: "school".into(),
                         class_name: "Student".into(),
@@ -103,6 +106,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }),
                         methods: vec![
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:getName".into(),
                                 name: "getName".into(),
                                 return_type: "string".into(),
@@ -112,6 +122,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 body: vec!["return this.name".into()],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:getGrade".into(),
                                 name: "getGrade".into(),
                                 return_type: "int".into(),
@@ -121,6 +138,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 body: vec!["return this.grade".into()],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:getAffiliation".into(),
                                 name: "getAffiliation".into(),
                                 return_type: "string".into(),
@@ -130,6 +154,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 body: vec!["return this.affiliation".into()],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:updateGrade".into(),
                                 name: "updateGrade".into(),
                                 return_type: "void".into(),
@@ -142,6 +173,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 ],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:updateAffiliation".into(),
                                 name: "updateAffiliation".into(),
                                 return_type: "void".into(),
@@ -156,6 +194,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         ],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "school/Main.magie".into(),
                         package: "school".into(),
                         class_name: "Main".into(),
@@ -180,6 +221,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         structs: vec![],
                         constructor: None,
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:main".into(),
                             name: "main".into(),
                             return_type: "int".into(),
@@ -208,6 +256,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                 entry_class: "Main".into(),
                 files: vec![
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "rpg/Character.magie".into(),
                         package: "rpg".into(),
                         class_name: "Character".into(),
@@ -251,6 +302,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             body: vec!["this.name = name".into(), "this.hp = hp".into()],
                         }),
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:damage".into(),
                             name: "damage".into(),
                             return_type: "void".into(),
@@ -264,6 +322,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "rpg/Mage.magie".into(),
                         package: "rpg".into(),
                         class_name: "Mage".into(),
@@ -319,6 +380,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }),
                         methods: vec![
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:cast".into(),
                                 name: "cast".into(),
                                 return_type: "void".into(),
@@ -331,6 +399,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 ],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:meditate".into(),
                                 name: "meditate".into(),
                                 return_type: "void".into(),
@@ -345,6 +420,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         ],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "rpg/Main.magie".into(),
                         package: "rpg".into(),
                         class_name: "Main".into(),
@@ -369,6 +447,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         structs: vec![],
                         constructor: None,
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:main".into(),
                             name: "main".into(),
                             return_type: "int".into(),
@@ -385,6 +470,39 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             ],
                         }],
                     },
+                    ClassFile {
+                        kind: PlaneKind::Interface,
+                        enum_variants: vec![],
+                        methods_source: None,
+                        id: "rpg/Caster.magie".into(),
+                        package: "rpg".into(),
+                        class_name: "Caster".into(),
+                        is_entry: false,
+                        summary: "魔法を唱える型の契約".into(),
+                        imports: vec![],
+                        extends: None,
+                        implements: vec![],
+                        invariants: vec![],
+                        fields: vec![],
+                        structs: vec![],
+                        constructor: None,
+                        methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
+                            id: "m:cast".into(),
+                            name: "cast".into(),
+                            return_type: "void".into(),
+                            params: vec![ParamDef { name: "cost".into(), ty: "int".into() }],
+                            visibility: Visibility::Public,
+                            is_static: false,
+                            body: vec![],
+                        }],
+                    },
                 ],
             },
         },
@@ -397,6 +515,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                 entry_class: "Main".into(),
                 files: vec![
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Entity.magie".into(),
                         package: "arcana".into(),
                         class_name: "Entity".into(),
@@ -440,6 +561,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             body: vec!["this.title = title".into(), "this.power = power".into()],
                         }),
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:getPower".into(),
                             name: "getPower".into(),
                             return_type: "int".into(),
@@ -450,6 +578,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Grimoire.magie".into(),
                         package: "arcana".into(),
                         class_name: "Grimoire".into(),
@@ -502,6 +633,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }),
                         methods: vec![
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:getTier".into(),
                                 name: "getTier".into(),
                                 return_type: "int".into(),
@@ -511,6 +649,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                                 body: vec!["return this.tier".into()],
                             },
                             MethodDef {
+                                receiver_name: None,
+                                annotations: vec![],
+                                is_expr_body: false,
+                                return_types: vec![],
+                                source_start_line: 0,
+                                line_map: vec![],
+                                parse_errors: vec![],
                                 id: "m:chant".into(),
                                 name: "chant".into(),
                                 return_type: "void".into(),
@@ -524,6 +669,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         ],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Altar.magie".into(),
                         package: "arcana".into(),
                         class_name: "Altar".into(),
@@ -555,6 +703,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             body: vec!["this.multiplier = multiplier".into()],
                         }),
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:amplify".into(),
                             name: "amplify".into(),
                             return_type: "int".into(),
@@ -565,6 +720,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Archmage.magie".into(),
                         package: "arcana".into(),
                         class_name: "Archmage".into(),
@@ -611,6 +769,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             ],
                         }),
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:unleash".into(),
                             name: "unleash".into(),
                             return_type: "void".into(),
@@ -624,6 +789,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Golem.magie".into(),
                         package: "arcana".into(),
                         class_name: "Golem".into(),
@@ -670,6 +838,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                             ],
                         }),
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:guard".into(),
                             name: "guard".into(),
                             return_type: "void".into(),
@@ -682,6 +857,9 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         }],
                     },
                     ClassFile {
+                        kind: PlaneKind::Class,
+                        enum_variants: vec![],
+                        methods_source: None,
                         id: "arcana/Main.magie".into(),
                         package: "arcana".into(),
                         class_name: "Main".into(),
@@ -721,6 +899,13 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
                         structs: vec![],
                         constructor: None,
                         methods: vec![MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:main".into(),
                             name: "main".into(),
                             return_type: "int".into(),
@@ -744,6 +929,7 @@ pub fn builtin_project_presets() -> Vec<ProjectPreset> {
             },
         },
         oop_labyrinth_5_preset(),
+        v03_showcase_preset(),
     ]
 }
 
@@ -767,6 +953,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 0 (12 o'clock): solver/Solver.magie (Base class)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "solver/Solver.magie".into(),
                     package: "solver".into(),
                     class_name: "Solver".into(),
@@ -821,6 +1010,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:isPassable".into(),
                             name: "isPassable".into(),
                             return_type: "int".into(),
@@ -839,6 +1035,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:solveBase".into(),
                             name: "solve".into(),
                             return_type: "Position".into(),
@@ -856,6 +1059,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 1 (1:30): game/Minotaur.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "game/Minotaur.magie".into(),
                     package: "game".into(),
                     class_name: "Minotaur".into(),
@@ -947,6 +1153,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:move".into(),
                             name: "move".into(),
                             return_type: "void".into(),
@@ -960,6 +1173,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:getPosition".into(),
                             name: "getPosition".into(),
                             return_type: "Position".into(),
@@ -974,6 +1194,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 2 (3:00): lib/Position.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "lib/Position.magie".into(),
                     package: "lib".into(),
                     class_name: "Position".into(),
@@ -1028,6 +1251,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:equals".into(),
                             name: "equals".into(),
                             return_type: "int".into(),
@@ -1037,6 +1267,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return this.row == opp.row && this.column == opp.column".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:add".into(),
                             name: "add".into(),
                             return_type: "Position".into(),
@@ -1046,6 +1283,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return new Position(this.row + opp.row, this.column + opp.column)".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:distance".into(),
                             name: "distance".into(),
                             return_type: "int".into(),
@@ -1059,6 +1303,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:manhattan".into(),
                             name: "manhattan".into(),
                             return_type: "int".into(),
@@ -1079,6 +1330,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 3 (4:30): lib/State.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "lib/State.magie".into(),
                     package: "lib".into(),
                     class_name: "State".into(),
@@ -1122,6 +1376,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:isCaught".into(),
                             name: "isCaught".into(),
                             return_type: "int".into(),
@@ -1131,6 +1392,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return this.player.equals(this.minotaur)".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:isGoal".into(),
                             name: "isGoal".into(),
                             return_type: "int".into(),
@@ -1145,6 +1413,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 4 (6:00): game/Visualizer.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "game/Visualizer.magie".into(),
                     package: "game".into(),
                     class_name: "Visualizer".into(),
@@ -1200,6 +1471,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                         ],
                     }),
                     methods: vec![MethodDef {
+                        receiver_name: None,
+                        annotations: vec![],
+                        is_expr_body: false,
+                        return_types: vec![],
+                        source_start_line: 0,
+                        line_map: vec![],
+                        parse_errors: vec![],
                         id: "m:record".into(),
                         name: "record".into(),
                         return_type: "int".into(),
@@ -1221,6 +1499,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 5 (7:30): lib/Logger.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "lib/Logger.magie".into(),
                     package: "lib".into(),
                     class_name: "Logger".into(),
@@ -1277,6 +1558,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:add".into(),
                             name: "add".into(),
                             return_type: "void".into(),
@@ -1289,6 +1577,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:stepLog".into(),
                             name: "stepLog".into(),
                             return_type: "void".into(),
@@ -1307,6 +1602,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:execute".into(),
                             name: "execute".into(),
                             return_type: "void".into(),
@@ -1321,6 +1623,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 6 (9:00): lib/ErrorStatement.magie
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "lib/ErrorStatement.magie".into(),
                     package: "lib".into(),
                     class_name: "ErrorStatement".into(),
@@ -1339,6 +1644,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     constructor: None,
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:arguments".into(),
                             name: "arguments".into(),
                             return_type: "void".into(),
@@ -1348,6 +1660,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["printf(\"error ARGUMENTS\\n\")".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:io".into(),
                             name: "io".into(),
                             return_type: "void".into(),
@@ -1357,6 +1676,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["printf(\"error IO\\n\")".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:format".into(),
                             name: "format".into(),
                             return_type: "void".into(),
@@ -1366,6 +1692,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["printf(\"error FORMAT\\n\")".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:noroute".into(),
                             name: "noroute".into(),
                             return_type: "void".into(),
@@ -1380,6 +1713,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 1 Slot 7 (10:30): game/Player.magie (Mirrors Minotaur!)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "game/Player.magie".into(),
                     package: "game".into(),
                     class_name: "Player".into(),
@@ -1453,6 +1789,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }),
                     methods: vec![
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:move".into(),
                             name: "move".into(),
                             return_type: "void".into(),
@@ -1464,6 +1807,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             ],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:getPosition".into(),
                             name: "getPosition".into(),
                             return_type: "Position".into(),
@@ -1473,6 +1823,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return this.pos".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:isOnGoal".into(),
                             name: "isOnGoal".into(),
                             return_type: "int".into(),
@@ -1482,6 +1839,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return this.positionIndex == this.routeLen".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:getShowingRootText".into(),
                             name: "getShowingRootText".into(),
                             return_type: "string".into(),
@@ -1491,6 +1855,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                             body: vec!["return \"route 5 E E E E E\"".into()],
                         },
                         MethodDef {
+                            receiver_name: None,
+                            annotations: vec![],
+                            is_expr_body: false,
+                            return_types: vec![],
+                            source_start_line: 0,
+                            line_map: vec![],
+                            parse_errors: vec![],
                             id: "m:getEscapedText".into(),
                             name: "getEscapedText".into(),
                             return_type: "string".into(),
@@ -1505,6 +1876,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 2 Subclass 1: solver/EuclideanSolver.magie (extends Solver)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "solver/EuclideanSolver.magie".into(),
                     package: "solver".into(),
                     class_name: "EuclideanSolver".into(),
@@ -1539,6 +1913,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                         ],
                     }),
                     methods: vec![MethodDef {
+                        receiver_name: None,
+                        annotations: vec![],
+                        is_expr_body: false,
+                        return_types: vec![],
+                        source_start_line: 0,
+                        line_map: vec![],
+                        parse_errors: vec![],
                         id: "m:solve".into(),
                         name: "solve".into(),
                         return_type: "Position".into(),
@@ -1564,6 +1945,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 2 Subclass 2: solver/ManhattanSolver.magie (extends Solver)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "solver/ManhattanSolver.magie".into(),
                     package: "solver".into(),
                     class_name: "ManhattanSolver".into(),
@@ -1598,6 +1982,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                         ],
                     }),
                     methods: vec![MethodDef {
+                        receiver_name: None,
+                        annotations: vec![],
+                        is_expr_body: false,
+                        return_types: vec![],
+                        source_start_line: 0,
+                        line_map: vec![],
+                        parse_errors: vec![],
                         id: "m:solve".into(),
                         name: "solve".into(),
                         return_type: "Position".into(),
@@ -1623,6 +2014,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 2 Subclass 3: solver/MazeStepsSolver.magie (extends Solver)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "solver/MazeStepsSolver.magie".into(),
                     package: "solver".into(),
                     class_name: "MazeStepsSolver".into(),
@@ -1657,6 +2051,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                         ],
                     }),
                     methods: vec![MethodDef {
+                        receiver_name: None,
+                        annotations: vec![],
+                        is_expr_body: false,
+                        return_types: vec![],
+                        source_start_line: 0,
+                        line_map: vec![],
+                        parse_errors: vec![],
                         id: "m:solve".into(),
                         name: "solve".into(),
                         return_type: "Position".into(),
@@ -1684,6 +2085,9 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                 // Layer 0 (Center Core): game/Main5.magie (Entry Class!)
                 // =============================================================
                 ClassFile {
+                    kind: PlaneKind::Class,
+                    enum_variants: vec![],
+                    methods_source: None,
                     id: "game/Main5.magie".into(),
                     package: "game".into(),
                     class_name: "Main5".into(),
@@ -1728,6 +2132,13 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     structs: vec![],
                     constructor: None,
                     methods: vec![MethodDef {
+                        receiver_name: None,
+                        annotations: vec![],
+                        is_expr_body: false,
+                        return_types: vec![],
+                        source_start_line: 0,
+                        line_map: vec![],
+                        parse_errors: vec![],
                         id: "m:main".into(),
                         name: "main".into(),
                         return_type: "int".into(),
@@ -1754,6 +2165,218 @@ fn oop_labyrinth_5_preset() -> ProjectPreset {
                     }],
                 },
             ],
+        },
+    }
+}
+
+fn v03_showcase_preset() -> ProjectPreset {
+    let known_types = [
+        "People",
+        "Student",
+        "Greeter",
+        "Direction",
+        "ArcaneMath",
+        "Main",
+    ]
+    .map(str::to_owned);
+    let plane = |name: &str, kind, source: &str| ClassFile {
+        id: format!("showcase/{name}.magie"),
+        package: "showcase".into(),
+        class_name: name.into(),
+        kind,
+        enum_variants: Vec::new(),
+        methods_source: Some(source.into()),
+        is_entry: name == "Main",
+        summary: String::new(),
+        imports: Vec::new(),
+        extends: None,
+        implements: Vec::new(),
+        invariants: Vec::new(),
+        fields: Vec::new(),
+        structs: Vec::new(),
+        constructor: None,
+        methods: crate::parser::parse_methods_buffer(source, name, kind, &known_types).methods,
+    };
+    let field = |name: &str, ty: &str, visibility, default_expr: Option<&str>| FieldDef {
+        id: format!("f:{name}"),
+        name: name.into(),
+        ty: ty.into(),
+        visibility,
+        default_expr: default_expr.map(str::to_owned),
+    };
+    let ctor = |params: &[(&str, &str)], body: &[&str]| ConstructorDef {
+        id: "ctor".into(),
+        params: params
+            .iter()
+            .map(|(name, ty)| ParamDef {
+                name: (*name).into(),
+                ty: (*ty).into(),
+            })
+            .collect(),
+        body: body.iter().map(|line| (*line).into()).collect(),
+    };
+
+    let mut people = plane(
+        "People",
+        PlaneKind::Class,
+        r#"public func (People p) introduce() string => $"Person: {p.name}"
+"#,
+    );
+    people.fields = vec![field("name", "string", Visibility::Public, None)];
+    people.constructor = Some(ctor(&[("name", "string")], &["this.name = name"]));
+
+    let mut student = plane(
+        "Student",
+        PlaneKind::Class,
+        r#"@override
+public func (Student s) introduce() string {
+    var rank = s.grade == 4 ? "Senior" : s.grade >= 2 ? "Upper" : "Freshman"
+    return $"Student: {s.name} ({s.affiliation}, Grade {s.grade} / {rank})"
+}
+
+@override
+public func (Student s) greet() string => $"Hello, {s.name}!"
+
+@trace
+public func (Student s) updateGrade(int nextGrade) err {
+    if nextGrade < 1 || nextGrade > 4 {
+        return err($"Invalid grade: {nextGrade}")
+    }
+    s.grade = nextGrade
+    return nil
+}
+
+public func (Student s) promoteAndTransfer(int nextGrade, string nextDept) err {
+    s.updateGrade(nextGrade)?
+    s.affiliation = nextDept
+    return nil
+}
+"#,
+    );
+    student.extends = Some("People".into());
+    student.implements = vec!["Greeter".into()];
+    student.fields = vec![
+        field("grade", "int", Visibility::Private, Some("1")),
+        field("affiliation", "string", Visibility::Private, None),
+    ];
+    student.constructor = Some(ctor(
+        &[
+            ("name", "string"),
+            ("grade", "int"),
+            ("affiliation", "string"),
+        ],
+        &[
+            "this.name = name",
+            "this.grade = grade",
+            "this.affiliation = affiliation",
+        ],
+    ));
+    student.invariants = vec![InvariantDef {
+        id: "inv:grade".into(),
+        expr: "grade >= 1 && grade <= 4".into(),
+        message: "Grade must be between 1 and 4".into(),
+    }];
+
+    let greeter = plane(
+        "Greeter",
+        PlaneKind::Interface,
+        "public func greet() string\n",
+    );
+    let mut direction = plane("Direction", PlaneKind::Enum, "");
+    direction.enum_variants = ["North", "East", "South", "West"]
+        .map(str::to_owned)
+        .to_vec();
+
+    let math = plane(
+        "ArcaneMath",
+        PlaneKind::Class,
+        r#"@cache
+@bench
+public func fib(int n) int => n <= 1 ? n : fib(n - 1) + fib(n - 2)
+
+public func divide(int a, int b) (int, err) {
+    if b == 0 {
+        return 0, err("Division by zero")
+    }
+    return a / b, nil
+}
+
+public func collect(int divisor) (int, err) {
+    List<int> numbers = [4, 6, 8]
+    Queue<int> queue = new Queue<int>()
+    Stack<int> stack = new Stack<int>()
+    for number in numbers {
+        queue.push(number)
+        stack.push(number)
+    }
+    var first = queue.pop()?
+    var last = stack.pop()?
+    var quotient = divide(last, divisor)?
+    return first + quotient, nil
+}
+
+public func describe(Direction direction, string mode) string {
+    var heading = "horizontal"
+    switch direction {
+    case Direction.North, Direction.South:
+        heading = "vertical"
+    }
+    switch mode {
+    case "short", "brief":
+        return heading
+    default:
+        return $"{direction} is {heading}"
+    }
+}
+"#,
+    );
+    let main = plane(
+        "Main",
+        PlaneKind::Class,
+        r#"public func main() int {
+    People tarou = new Student("Tarou", 2, "Computer Science")
+    var miram = new Student("Miram", 3, "Arcane Informatics")
+    Greeter greeter = tarou
+    println(greeter.greet())
+
+    var members = new List<People>()
+    members.add(tarou)
+    members.add(miram)
+    var updated = miram.promoteAndTransfer(4, "Magick Engineering")
+    if updated != nil {
+        println(updated)
+        return 1
+    }
+    for i, person in members {
+        println($"[{i}] {person.introduce()}")
+    }
+
+    int total = 0
+    for k in 0..4 {
+        total = total + k
+    }
+    println($"range sum = {total}")
+    println($"fib(30) = {ArcaneMath.fib(30)}")
+    println(ArcaneMath.describe(Direction.North, "verbose"))
+    println(ArcaneMath.describe(Direction.West, "brief"))
+
+    var result, problem = ArcaneMath.collect(2)
+    println($"collections = {result}, error = {problem}")
+    var ignored, rejected = ArcaneMath.collect(0)
+    println($"division rejected = {rejected}")
+    return 0
+}
+"#,
+    );
+
+    ProjectPreset {
+        id: "v03_showcase".into(),
+        title: "magie v0.3 Showcase (OOP / ? / Enum / Collections / @cache)".into(),
+        description: "Follow Student instances through class and interface dispatch, then explore collections, error propagation, enums, and memoized recursion.".into(),
+        project: GrimoireProject {
+            name: "magie v0.3 Showcase".into(),
+            entry_class: "Main".into(),
+            files: vec![people, student, greeter, direction, math, main],
         },
     }
 }

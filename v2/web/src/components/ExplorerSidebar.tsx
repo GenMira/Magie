@@ -48,19 +48,21 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
             <div className="pkg-folder">▾ {pkg}/</div>
             {files.map((f) => {
               const isActive = f.id === activeFileId;
+              const kind = f.kind ?? 'class';
+              const icon = kind === 'interface' ? '◇' : kind === 'enum' ? '≡' : f.is_entry ? '▶' : '✦';
               return (
                 <div
                   key={f.id}
                   className={`file-row ${isActive ? 'active' : ''}`}
                   onClick={() => onOpenFile(f.id)}
                 >
-                  <span className="file-icon">{f.is_entry ? '▶' : '✦'}</span>
+                  <span className={`file-icon plane-icon ${kind}`} title={kind}>{icon}</span>
                   <span className="file-name">{f.class_name}.magie</span>
                   {!f.is_entry && project.files.length > 1 && (
                     <button
                       type="button"
                       className="file-del"
-                      title="このクラス平面を削除"
+                      title="この平面を削除"
                       onClick={(e) => {
                         e.stopPropagation();
                         onDeleteFile(f.id);
@@ -89,8 +91,22 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
               onClick={() => onSelectZone(`${activeFile.id}:core`)}
             >
               <span className="o-tag core">主円</span>
-              <span>class {activeFile.class_name}</span>
+              <span>{activeFile.kind ?? 'class'} {activeFile.class_name}</span>
             </button>
+            {activeFile.kind === 'enum' && (activeFile.enum_variants ?? []).map((variant, index) => {
+              const zoneId = `${activeFile.id}:variant:${index}`;
+              return (
+                <button
+                  key={zoneId}
+                  type="button"
+                  className={`outline-row indent ${selectedZoneId === zoneId ? 'active' : ''}`}
+                  onClick={() => onSelectZone(zoneId)}
+                >
+                  <span className="o-tag variant">列挙子</span>
+                  <span>{variant}</span>
+                </button>
+              );
+            })}
             {activeFile.invariants.map((inv) => (
               <button
                 key={inv.id}
@@ -120,6 +136,20 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
                 <span>extends {activeFile.extends}</span>
               </button>
             )}
+            {activeFile.implements.map((name, index) => {
+              const zoneId = `${activeFile.id}:implements:${index}`;
+              return (
+                <button
+                  key={zoneId}
+                  type="button"
+                  className={`outline-row indent ${selectedZoneId === zoneId ? 'active' : ''}`}
+                  onClick={() => onSelectZone(zoneId)}
+                >
+                  <span className="o-tag hex">実装</span>
+                  <span>implements {name}</span>
+                </button>
+              );
+            })}
             {activeFile.fields.map((fld) => (
               <button
                 key={fld.id}
@@ -154,7 +184,7 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
                 <span>new {activeFile.class_name}()</span>
               </button>
             )}
-            {activeFile.methods.map((m) => (
+            {activeFile.kind !== 'enum' && activeFile.methods.map((m) => (
               <button
                 key={m.id}
                 type="button"

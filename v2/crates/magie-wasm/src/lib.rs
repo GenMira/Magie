@@ -2,11 +2,11 @@ use magie_core::c_gen::{collect_all_types, generate_project_c};
 use magie_core::check::check_project;
 use magie_core::deploy::build_deployment_scene;
 use magie_core::interp::interpret_project;
-use magie_core::ir::GrimoireProject;
+use magie_core::ir::{ClassFile, GrimoireProject};
 use magie_core::layout::build_class_scene;
-use magie_core::parser::parse_stmt_line;
+use magie_core::parser::{format_methods_buffer, parse_methods_buffer};
 use magie_core::presets::builtin_project_presets;
-use magie_core::rune::{encode_stmt, encode_word, GlyphToken};
+use magie_core::rune::{encode_word, try_encode_line_text, GlyphToken};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -61,32 +61,54 @@ pub fn interpret_project_json(project_json: &str, mana_limit: usize) -> Result<S
     serde_json::to_string(&res).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
+fn find_file<'a>(project: &'a GrimoireProject, file_id: &str) -> Result<&'a ClassFile, JsValue> {
+    project
+        .files
+        .iter()
+        .find(|file| file.id == file_id)
+        .ok_or_else(|| JsValue::from_str(&format!("Unknown file ID: {file_id}")))
+}
+
+#[wasm_bindgen]
+pub fn parse_methods_buffer_json(
+    project_json: &str,
+    file_id: &str,
+    source: &str,
+) -> Result<String, JsValue> {
+    let project = parse_project(project_json)?;
+    let file = find_file(&project, file_id)?;
+    let result = parse_methods_buffer(
+        source,
+        &file.class_name,
+        file.kind,
+        &collect_all_types(&project),
+    );
+    serde_json::to_string(&result).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn format_methods_buffer_json(project_json: &str, file_id: &str) -> Result<String, JsValue> {
+    let project = parse_project(project_json)?;
+    let file = find_file(&project, file_id)?;
+    Ok(format_methods_buffer(file))
+}
+
 #[wasm_bindgen]
 pub fn preview_line_tokens_json(project_json: &str, line: &str) -> String {
     let known_types = parse_project(project_json)
         .map(|p| collect_all_types(&p))
         .unwrap_or_default();
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return serde_json::to_string(&LinePreview {
+    let preview = match try_encode_line_text(line, &known_types) {
+        Ok(tokens) => LinePreview {
             ok: true,
-            tokens: Vec::new(),
+            tokens,
             error: None,
-        })
-        .unwrap();
-    }
-    match parse_stmt_line(trimmed, &known_types) {
-        Ok(stmt) => serde_json::to_string(&LinePreview {
-            ok: true,
-            tokens: encode_stmt(&stmt),
-            error: None,
-        })
-        .unwrap(),
-        Err(err) => serde_json::to_string(&LinePreview {
+        },
+        Err(error) => LinePreview {
             ok: false,
-            tokens: encode_word(trimmed),
-            error: Some(err),
-        })
-        .unwrap(),
-    }
+            tokens: encode_word(line.trim()),
+            error: Some(error),
+        },
+    };
+    serde_json::to_string(&preview).unwrap()
 }

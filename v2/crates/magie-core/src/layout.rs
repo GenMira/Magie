@@ -1,5 +1,6 @@
 use crate::c_gen::collect_all_types;
-use crate::ir::{GrimoireProject, Visibility};
+use crate::ir::{GrimoireProject, PlaneKind, Visibility};
+use crate::parser::format_method_signature;
 use crate::rune::{encode_line_text, encode_word, kw_token, op_token, GlyphKind, GlyphToken};
 use crate::scene::{ClassScene, DrawCmd, RingStyle, ZoneHitbox, ZoneKind};
 use std::f64::consts::PI;
@@ -193,6 +194,8 @@ enum StreamItem {
         plain_text: String,
         badge: String,
         is_section_header: bool,
+        is_error: bool,
+        source_line: Option<usize>,
     },
 }
 
@@ -242,6 +245,8 @@ enum PlacedItem {
         plain_text: String,
         badge: String,
         is_section_header: bool,
+        is_error: bool,
+        source_line: Option<usize>,
     },
     Tail {
         track: usize,
@@ -435,6 +440,8 @@ fn plan_packed_ring(
                     plain_text,
                     badge,
                     is_section_header,
+                    is_error,
+                    source_line,
                 } => {
                     placed.push(PlacedItem::Segment {
                         track,
@@ -446,6 +453,8 @@ fn plan_packed_ring(
                         plain_text,
                         badge,
                         is_section_header,
+                        is_error,
+                        source_line,
                     });
                 }
             }
@@ -536,6 +545,8 @@ fn emit_packed_ring(
                 plain_text,
                 badge,
                 is_section_header,
+                is_error,
+                source_line,
             } => {
                 let (r_in, r_out) = track_radii(track);
                 cmds.push(DrawCmd::ArcSector {
@@ -552,6 +563,8 @@ fn emit_packed_ring(
                     badge,
                     font_size: plan.font_size,
                     is_section_header,
+                    is_error,
+                    source_line,
                     draw_start_divider: false,
                 });
             }
@@ -663,8 +676,13 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
             .map(|p| format!("{} {}", p.ty, p.name))
             .collect::<Vec<_>>()
             .join(", ");
-        let sig = format!("{} {}({})", method.return_type, method.name, params_s);
+        let sig = if cf.kind == PlaneKind::Interface || method.source_start_line != 0 {
+            format_method_signature(cf, method)
+        } else {
+            format!("{} {}({})", method.return_type, method.name, params_s)
+        };
         method_sigs.push(sig.clone());
+        let header_error = method.parse_errors.iter().find(|e| e.body_index == usize::MAX);
 
         // Atomic group: `[❖ MajorDelimiter, MethodNameHeader]`
         method_groups.push(StreamGroup {
@@ -679,10 +697,18 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
                 StreamItem::Segment {
                     id: format!("m_hdr:{}", method.id),
                     zone_id: method.id.clone(),
-                    tokens: encode_word(&method.name),
+                    tokens: if let Some(error) = header_error {
+                        encode_word(&error.text)
+                    } else if cf.kind == PlaneKind::Interface {
+                        encode_word(&sig)
+                    } else {
+                        encode_word(&method.name)
+                    },
                     plain_text: sig.clone(),
                     badge: method.name.clone(),
                     is_section_header: true,
+                    is_error: header_error.is_some(),
+                    source_line: (method.source_start_line != 0).then_some(method.source_start_line),
                 },
             ],
         });
@@ -694,6 +720,9 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
             jump_class: None,
         });
 
+        if cf.kind == PlaneKind::Interface {
+            continue;
+        }
         let lines = if method.body.is_empty() {
             vec![String::new()]
         } else {
@@ -701,7 +730,10 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
         };
         for (li, line) in lines.iter().enumerate() {
             let line_zone_id = format!("{}:L{}", method.id, li + 1);
-            let tokens = if line.trim().is_empty() {
+            let is_error = method.parse_errors.iter().any(|e| e.body_index == li);
+            let tokens = if is_error {
+                encode_word(line)
+            } else if line.trim().is_empty() {
                 Vec::new()
             } else {
                 encode_line_text(line, &known_types)
@@ -727,6 +759,8 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
                         },
                         badge: format!("{}:L{}", method.name, li + 1),
                         is_section_header: false,
+                        is_error,
+                        source_line: method.line_map.get(li).copied().filter(|&line| line != 0),
                     },
                 ],
             });
@@ -1144,7 +1178,7 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
     });
 
     let mut field_groups: Vec<StreamGroup> = Vec::new();
-    for fld in &cf.fields {
+    for fld in cf.fields.iter().filter(|_| cf.kind == PlaneKind::Class) {
         let vis = if fld.visibility == Visibility::Private {
             "private"
         } else {
@@ -1199,6 +1233,8 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
                         "PUB".into()
                     },
                     is_section_header: false,
+                    is_error: false,
+                    source_line: None,
                 },
             ],
         });
@@ -1209,6 +1245,40 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
             plain_code: plain,
             jump_class: None,
         });
+    }
+
+    if cf.kind == PlaneKind::Enum {
+        for (i, variant) in cf.enum_variants.iter().enumerate() {
+            let zone_id = format!("{}:variant:{i}", cf.id);
+            field_groups.push(StreamGroup {
+                items: vec![
+                    StreamItem::Delimiter {
+                        id: format!("{zone_id}:sep"),
+                        zone_id: zone_id.clone(),
+                        glyph_key: "sep.stmt".into(),
+                        is_major: false,
+                        anchor_method_idx: None,
+                    },
+                    StreamItem::Segment {
+                        id: zone_id.clone(),
+                        zone_id: zone_id.clone(),
+                        tokens: encode_word(variant),
+                        plain_text: variant.clone(),
+                        badge: variant.clone(),
+                        is_section_header: false,
+                        is_error: false,
+                        source_line: None,
+                    },
+                ],
+            });
+            zones.push(ZoneHitbox {
+                zone_id,
+                kind: ZoneKind::Field,
+                label: variant.clone(),
+                plain_code: variant.clone(),
+                jump_class: None,
+            });
+        }
     }
 
     // Check unobstructed arc capacity on 1 single Sub-ring track; automatically split into 2
@@ -1366,6 +1436,8 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
                         },
                         badge: format!("L{}", idx + 1),
                         is_section_header: false,
+                        is_error: false,
+                        source_line: None,
                     },
                 ],
             });
@@ -1436,9 +1508,13 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
         cy,
         r: r_core,
         stroke_width: 2.6,
-        style: RingStyle::Double,
+        style: if cf.kind == PlaneKind::Interface {
+            RingStyle::Dotted
+        } else {
+            RingStyle::Double
+        },
         opacity: 0.98,
-        fill_core: true,
+        fill_core: cf.kind != PlaneKind::Interface,
     });
     cmds.push(DrawCmd::Ring {
         id: "core:dotted_inner".into(),
@@ -1458,16 +1534,23 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
         cy,
         r: r_core - 36.0,
         class_name: cf.class_name.clone(),
+        plane_kind: cf.kind,
         name_tokens: encode_word(&cf.class_name),
         summary: cf.summary.clone(),
         seed: hash_class_seed(&cf.class_name, cf.fields.len(), cf.methods.len()),
         has_invariants: !cf.invariants.is_empty(),
     });
-    let core_title = if cf.is_entry {
-        format!("ENTRY CLASS {}", cf.class_name)
-    } else {
-        format!("CLASS {}", cf.class_name)
+    let kind_name = match cf.kind {
+        PlaneKind::Class => "class",
+        PlaneKind::Interface => "interface",
+        PlaneKind::Enum => "enum",
     };
+    let title = if cf.is_entry && cf.kind == PlaneKind::Class {
+        "ENTRY CLASS".into()
+    } else {
+        kind_name.to_uppercase()
+    };
+    let core_title = format!("{title} {}", cf.class_name);
     cmds.push(DrawCmd::ArcRunes {
         id: "core:title_arc".into(),
         zone_id: core_zone_id.clone(),
@@ -1483,9 +1566,9 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
     zones.push(ZoneHitbox {
         zone_id: core_zone_id,
         kind: ZoneKind::CoreClass,
-        label: format!("主円 · class {}", cf.class_name),
+        label: format!("主円 · {kind_name} {}", cf.class_name),
         plain_code: format!(
-            "class {} ({} invariants)",
+            "{kind_name} {} ({} invariants)",
             cf.class_name,
             cf.invariants.len()
         ),
@@ -1528,6 +1611,7 @@ pub fn build_class_scene(project: &GrimoireProject, file_id: &str) -> ClassScene
         center_x: cx,
         center_y: cy,
         class_name: cf.class_name.clone(),
+        plane_kind: cf.kind,
         package: cf.package.clone(),
         commands: cmds,
         zones,

@@ -7,12 +7,27 @@ pub struct GrimoireProject {
     pub files: Vec<ClassFile>,
 }
 
-/// 1 Plane = 1 Class (the core strong-opinion model of v2).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaneKind {
+    #[default]
+    Class,
+    Interface,
+    Enum,
+}
+
+/// Each plane represents one type.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClassFile {
     pub id: String,
     pub package: String,
     pub class_name: String,
+    #[serde(default)]
+    pub kind: PlaneKind,
+    #[serde(default)]
+    pub enum_variants: Vec<String>,
+    #[serde(default)]
+    pub methods_source: Option<String>,
     #[serde(default)]
     pub is_entry: bool,
     #[serde(default)]
@@ -106,6 +121,15 @@ pub struct ConstructorDef {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MethodLineError {
+    pub line: usize,
+    pub body_index: usize,
+    pub zone_id: String,
+    pub text: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MethodDef {
     pub id: String,
     pub name: String,
@@ -114,6 +138,20 @@ pub struct MethodDef {
     pub visibility: Visibility,
     #[serde(default)]
     pub is_static: bool,
+    #[serde(default)]
+    pub receiver_name: Option<String>,
+    #[serde(default)]
+    pub annotations: Vec<String>,
+    #[serde(default)]
+    pub is_expr_body: bool,
+    #[serde(default)]
+    pub return_types: Vec<String>,
+    #[serde(default)]
+    pub source_start_line: usize,
+    #[serde(default)]
+    pub line_map: Vec<usize>,
+    #[serde(default)]
+    pub parse_errors: Vec<MethodLineError>,
     /// Statement lines inscribed along the Outermost Ring ("最外円環")
     pub body: Vec<String>,
 }
@@ -126,6 +164,11 @@ pub enum Stmt {
     VarDecl {
         ty: String,
         vars: Vec<(String, Option<Expr>)>,
+    },
+    MultiVarDecl {
+        ty: String,
+        names: Vec<String>,
+        values: Vec<Expr>,
     },
     Assign {
         target: LValue,
@@ -147,13 +190,40 @@ pub enum Stmt {
         step: Option<Box<Stmt>>,
         body: Vec<Stmt>,
     },
-    Return(Option<Expr>),
+    ForRange {
+        var: String,
+        start: Expr,
+        end: Expr,
+        inclusive: bool,
+        body: Vec<Stmt>,
+    },
+    ForEach {
+        index_var: Option<String>,
+        item_var: String,
+        iter: Expr,
+        body: Vec<Stmt>,
+    },
+    Switch {
+        expr: Expr,
+        cases: Vec<(Vec<Expr>, Vec<Stmt>)>,
+        default_body: Vec<Stmt>,
+    },
+    Break,
+    Continue,
+    Return(Vec<Expr>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum LValue {
     Var(String),
     Field(Box<Expr>, String),
+    Index(Box<Expr>, Box<Expr>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum InterpPart {
+    Literal(String),
+    Expr(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,14 +232,25 @@ pub enum Expr {
     DoubleLit(f64),
     StrLit(String),
     BoolLit(bool),
+    Nil,
+    InterpStr(Vec<InterpPart>),
+    ListLit {
+        elem_ty: Option<String>,
+        items: Vec<Expr>,
+    },
     Var(String),
     New {
         class_name: String,
+        type_args: Vec<String>,
         args: Vec<Expr>,
     },
     FieldAccess {
         object: Box<Expr>,
         field: String,
+    },
+    Index {
+        object: Box<Expr>,
+        index: Box<Expr>,
     },
     Unary {
         op: UnaryOp,
@@ -180,6 +261,12 @@ pub enum Expr {
         left: Box<Expr>,
         right: Box<Expr>,
     },
+    Ternary {
+        cond: Box<Expr>,
+        then_expr: Box<Expr>,
+        else_expr: Box<Expr>,
+    },
+    TryPropagate(Box<Expr>),
     Call {
         name: String,
         args: Vec<Expr>,
@@ -259,6 +346,7 @@ pub fn map_type_to_c(ty: &str) -> String {
         "string" | "String" => "const char*".into(),
         "char" => "char".into(),
         "bool" => "int".into(),
+        "err" => "magie_err".into(),
         "void" => "void".into(),
         other => other.to_string(),
     }

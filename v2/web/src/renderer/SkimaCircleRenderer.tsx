@@ -2,10 +2,14 @@ import React, { useRef, useState } from 'react';
 import type { GlyphEntry, GlyphPack } from '../core/glyphPack';
 import type { ClassScene, DrawCmd, GlyphToken } from '../core/types';
 
+export interface HoverTipInfo {
+  text: string;
+  sub?: string;
+}
+
 interface SkimaCircleRendererProps {
   scene: ClassScene;
   glyphPack: GlyphPack;
-  decipherMode: boolean;
   inkTheme: 'dark' | 'light';
   selectedZoneId: string | null;
   activeZoneId: string | null;
@@ -111,7 +115,6 @@ export function renderHatchedTicks(cx: number, cy: number, r: number, count: num
 export interface ClassSceneContentProps {
   scene: ClassScene;
   glyphPack: GlyphPack;
-  decipherMode: boolean;
   inkTheme: 'dark' | 'light';
   selectedZoneId: string | null;
   activeZoneId: string | null;
@@ -119,13 +122,13 @@ export interface ClassSceneContentProps {
   interactive?: boolean;
   onSelectZone?: (zoneId: string) => void;
   onJumpClass?: (className: string) => void;
+  onHoverTip?: (tip: HoverTipInfo | null) => void;
 }
 
 export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
   ({
     scene,
     glyphPack,
-    decipherMode,
     inkTheme,
     selectedZoneId,
     activeZoneId,
@@ -133,6 +136,7 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
     interactive = true,
     onSelectZone,
     onJumpClass,
+    onHoverTip,
   }) => {
     const [hoveredZone, setHoveredZone] = useState<string | null>(null);
     const selectZone = (zoneId: string) => {
@@ -140,6 +144,28 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
     };
     const jumpClass = (className: string) => {
       if (interactive && onJumpClass) onJumpClass(className);
+    };
+    const enterZone = (zoneId: string, text?: string, sub?: string) => {
+      if (!interactive) return;
+      setHoveredZone(zoneId);
+      if (onHoverTip) {
+        if (text) {
+          onHoverTip({ text, sub });
+        } else {
+          const z = scene.zones.find((x) => x.zone_id === zoneId);
+          onHoverTip(z ? { text: z.plain_code || z.label, sub: z.label } : null);
+        }
+      }
+    };
+    const leaveZone = (zoneId: string) => {
+      if (!interactive) return;
+      setHoveredZone((cur) => {
+        if (cur === zoneId) {
+          if (onHoverTip) onHoverTip(null);
+          return null;
+        }
+        return cur;
+      });
     };
 
     const isLight = inkTheme === 'light';
@@ -331,7 +357,9 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
   const renderCoreEmblem = (cmd: Extract<DrawCmd, { cmd: 'core_emblem' }>) => {
     const petals = (cmd.seed % 2 === 0 ? 6 : 8);
     const innerR = cmd.r * 0.58;
-    const color = zoneColor(cmd.zone_id, discInk);
+    const kind = cmd.plane_kind ?? scene.plane_kind ?? 'class';
+    const isInterface = kind === 'interface';
+    const color = zoneColor(cmd.zone_id, isInterface ? ink : discInk);
     const isSel = selectedZoneId === cmd.zone_id;
     return (
       <g
@@ -341,8 +369,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
           e.stopPropagation();
           selectZone(cmd.zone_id);
         }}
-        onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-        onPointerLeave={() => setHoveredZone((c) => (c === cmd.zone_id ? null : c))}
+        onPointerEnter={() => enterZone(cmd.zone_id, `${kind} ${cmd.class_name}`, cmd.summary || '主円')}
+        onPointerLeave={() => leaveZone(cmd.zone_id)}
       >
         {/* Deterministic sacred geometry flower/astrolabe unique to this class */}
         {Array.from({ length: petals }, (_, i) => {
@@ -359,7 +387,15 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
             />
           );
         })}
-        <circle cx={cmd.cx} cy={cmd.cy} r={innerR * 0.52} fill={discFill} stroke="currentColor" strokeWidth={1.25} />
+        <circle
+          cx={cmd.cx}
+          cy={cmd.cy}
+          r={innerR * 0.52}
+          fill={isInterface ? 'transparent' : discFill}
+          stroke="currentColor"
+          strokeWidth={1.25}
+          strokeDasharray={isInterface ? '4 4' : undefined}
+        />
         {cmd.has_invariants && (
           <circle
             cx={cmd.cx}
@@ -381,31 +417,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
           14.5,
           color,
           1.75,
-        )}
-        {decipherMode && (
-          <g transform={`translate(${cmd.cx}, ${cmd.cy + innerR * 0.68})`} pointerEvents="none">
-            <rect
-              x={-Math.min(cmd.class_name.length * 4.2 + 12, 110)}
-              y={-9}
-              width={Math.min(cmd.class_name.length * 8.4 + 24, 220)}
-              height={18}
-              rx={4}
-              fill={discFill}
-              stroke={color}
-              strokeWidth={0.85}
-            />
-            <text
-              x={0}
-              y={3.5}
-              textAnchor="middle"
-              fontSize={10}
-              fontWeight={700}
-              fill={discInk}
-              fontFamily="ui-monospace, SFMono-Regular, monospace"
-            >
-              {cmd.class_name}
-            </text>
-          </g>
         )}
       </g>
     );
@@ -459,14 +470,9 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                 );
               }
               case 'hex_edge': {
-                const dx = cmd.x2 - cmd.x1;
-                const dy = cmd.y2 - cmd.y1;
                 const c = zoneColor(cmd.zone_id, ink);
                 const isHighlighted = selectedZoneId === cmd.zone_id || hoveredZone === cmd.zone_id;
                 const poly = `${cmd.outer_x1.toFixed(2)},${cmd.outer_y1.toFixed(2)} ${cmd.outer_x2.toFixed(2)},${cmd.outer_y2.toFixed(2)} ${cmd.inner_x2.toFixed(2)},${cmd.inner_y2.toFixed(2)} ${cmd.inner_x1.toFixed(2)},${cmd.inner_y1.toFixed(2)}`;
-                const tMid = ((cmd.text_t_start ?? 0.14) + (cmd.text_t_end ?? 0.86)) * 0.5;
-                const midX = cmd.x1 + dx * tMid;
-                const midY = cmd.y1 + dy * tMid;
                 return (
                   <g
                     key={cmd.id}
@@ -480,8 +486,16 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       if (cmd.jump_class) jumpClass(cmd.jump_class);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() =>
+                      enterZone(
+                        cmd.zone_id,
+                        cmd.plain_text || '六芒星 辺（未設定）',
+                        cmd.jump_class
+                          ? `Wクリックで ${cmd.jump_class}.magie へ移動`
+                          : '六芒星（package / import / extends）',
+                      )
+                    }
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     <polygon
                       points={poly}
@@ -519,31 +533,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       cmd.text_t_start ?? 0.14,
                       cmd.text_t_end ?? 0.86,
                     )}
-                    {decipherMode && cmd.plain_text && (
-                      <g transform={`translate(${midX.toFixed(1)}, ${midY.toFixed(1)})`} pointerEvents="none">
-                        <rect
-                          x={-Math.min(cmd.plain_text.length * 3.8 + 12, 130)}
-                          y={-10}
-                          width={Math.min(cmd.plain_text.length * 7.6 + 24, 260)}
-                          height={19}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.85}
-                        />
-                        <text
-                          x={0}
-                          y={3.5}
-                          textAnchor="middle"
-                          fontSize={10}
-                          fill={discInk}
-                          fontFamily="ui-monospace, SFMono-Regular, monospace"
-                        >
-                          {cmd.plain_text}
-                          {cmd.jump_class ? ' ↗' : ''}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -561,11 +550,11 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                   />
                 );
               case 'arc_sector': {
-                const c = zoneColor(cmd.zone_id, ink);
+                const isErr = Boolean(cmd.is_error) || errorZoneIds.has(cmd.zone_id);
+                const c = isErr ? errColor : zoneColor(cmd.zone_id, ink);
                 const isSel = selectedZoneId === cmd.zone_id;
                 const isAct = activeZoneId === cmd.zone_id;
                 const isHov = hoveredZone === cmd.zone_id;
-                const isErr = errorZoneIds.has(cmd.zone_id);
                 const sectorD = describeSectorPath(
                   cmd.cx,
                   cmd.cy,
@@ -577,7 +566,7 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                 const midR = (cmd.r_inner + cmd.r_outer) * 0.5;
                 const midA = (cmd.start_angle + cmd.end_angle) * 0.5;
                 const fillTint = isErr
-                  ? 'rgba(230, 57, 86, 0.16)'
+                  ? 'rgba(230, 57, 86, 0.18)'
                   : isAct
                     ? 'rgba(122, 234, 255, 0.18)'
                     : isSel
@@ -603,8 +592,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() => enterZone(cmd.zone_id, cmd.plain_text, cmd.badge)}
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     {sectorD ? (
                       <path
@@ -618,18 +607,23 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                                 : 'rgba(242, 246, 255, 0.06)'
                               : 'transparent'
                         }
-                        stroke={isSel || isAct || isHov ? c : 'none'}
-                        strokeWidth={isSel || isAct ? 1.5 : 0.9}
+                        stroke={isErr ? errColor : isSel || isAct || isHov ? c : 'none'}
+                        strokeWidth={isErr ? 1.9 : isSel || isAct ? 1.5 : 0.9}
                       />
                     ) : (
-                      <circle
-                        cx={cmd.cx}
-                        cy={cmd.cy}
-                        r={midR}
-                        fill="none"
-                        stroke={fillTint === 'transparent' ? 'transparent' : fillTint}
-                        strokeWidth={cmd.r_outer - cmd.r_inner}
-                      />
+                      <>
+                        <circle
+                          cx={cmd.cx}
+                          cy={cmd.cy}
+                          r={midR}
+                          fill="none"
+                          stroke={fillTint}
+                          strokeWidth={cmd.r_outer - cmd.r_inner}
+                        />
+                        {isErr && [cmd.r_inner, cmd.r_outer].map((r) => (
+                          <circle key={r} cx={cmd.cx} cy={cmd.cy} r={r} fill="none" stroke={errColor} strokeWidth={1.9} />
+                        ))}
+                      </>
                     )}
                     {cmd.is_section_header && sectorD && (
                       <g pointerEvents="none" opacity={0.48}>
@@ -688,33 +682,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                         />
                       </g>
                     )}
-                    {decipherMode && cmd.plain_text && (
-                      <g
-                        transform={`translate(${(cmd.cx + (midR + 18) * Math.cos(midA)).toFixed(1)}, ${(cmd.cy + (midR + 18) * Math.sin(midA)).toFixed(1)})`}
-                        pointerEvents="none"
-                      >
-                        <rect
-                          x={-Math.min(cmd.plain_text.length * 3.6 + 10, 125)}
-                          y={-10}
-                          width={Math.min(cmd.plain_text.length * 7.2 + 20, 250)}
-                          height={18}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.8}
-                        />
-                        <text
-                          x={0}
-                          y={3}
-                          textAnchor="middle"
-                          fontSize={9.5}
-                          fill={discInk}
-                          fontFamily="ui-monospace, SFMono-Regular, monospace"
-                        >
-                          {cmd.plain_text.length > 34 ? `${cmd.plain_text.slice(0, 33)}…` : cmd.plain_text}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -739,8 +706,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((cur) => (cur === cmd.zone_id ? null : cur))}
+                    onPointerEnter={() => enterZone(cmd.zone_id)}
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     {cmd.is_major && (
                       <line
@@ -851,8 +818,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() => enterZone(cmd.zone_id, cmd.plain_summary, '副円の月（構造体）')}
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     <circle cx={cmd.cx} cy={cmd.cy} r={cmd.r} fill={discFill} stroke="currentColor" strokeWidth={2.0} />
                     <circle cx={cmd.cx} cy={cmd.cy} r={cmd.r - 5} fill="none" stroke="currentColor" strokeWidth={0.9} />
@@ -893,23 +860,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                         c,
                         7.5,
                       )}
-                    {decipherMode && (
-                      <g transform={`translate(${cmd.cx}, ${cmd.cy + cmd.r + 14})`} pointerEvents="none">
-                        <rect
-                          x={-Math.min(cmd.plain_summary.length * 3.5 + 10, 140)}
-                          y={-10}
-                          width={Math.min(cmd.plain_summary.length * 7.0 + 20, 280)}
-                          height={18}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.8}
-                        />
-                        <text x={0} y={3} textAnchor="middle" fontSize={9.5} fill={discInk} fontFamily="ui-monospace, SFMono-Regular, monospace">
-                          {cmd.plain_summary.length > 36 ? `${cmd.plain_summary.slice(0, 35)}…` : cmd.plain_summary}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -930,8 +880,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() => enterZone(cmd.zone_id, cmd.plain_sig, '小円（コンストラクタ）')}
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     {/* Semi-transparent backing so overlapping Hexagram & Sub-ring remain atmospherically visible */}
                     <circle
@@ -974,7 +924,7 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       const maxR = cmd.r - 34;
                       const minR = 32;
                       const ringStep = count <= 1 ? 18 : Math.min(18, (maxR - minR) / Math.max(count - 1, 1));
-                      return cmd.line_arcs.map(([lid, toks], idx) => {
+                      return cmd.line_arcs.map(([lid, toks, plainLine], idx) => {
                         const lr = maxR - idx * ringStep;
                         if (lr < 27) return null;
                         const lineColor = zoneColor(lid, c);
@@ -988,8 +938,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                               e.stopPropagation();
                               selectZone(lid);
                             }}
-                            onPointerEnter={() => setHoveredZone(lid)}
-                            onPointerLeave={() => setHoveredZone((x) => (x === lid ? null : x))}
+                            onPointerEnter={() => enterZone(lid, plainLine || '(空行)', `Constructor L${idx + 1}`)}
+                            onPointerLeave={() => leaveZone(lid)}
                           >
                             {/* Wide transparent hit ring so each constructor line is easy to click */}
                             <circle
@@ -1025,23 +975,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                         );
                       });
                     })()}
-                    {decipherMode && (
-                      <g transform={`translate(${cmd.cx}, ${cmd.cy + cmd.r + 15})`} pointerEvents="none">
-                        <rect
-                          x={-Math.min(cmd.plain_sig.length * 3.8 + 12, 145)}
-                          y={-10}
-                          width={Math.min(cmd.plain_sig.length * 7.6 + 24, 290)}
-                          height={19}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.85}
-                        />
-                        <text x={0} y={3.5} textAnchor="middle" fontSize={10} fill={discInk} fontFamily="ui-monospace, SFMono-Regular, monospace">
-                          {cmd.plain_sig}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -1057,8 +990,8 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() => enterZone(cmd.zone_id, cmd.plain_label, 'メソッド（Enterで新メソッド追加）')}
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     <circle
                       cx={cmd.cx}
@@ -1081,23 +1014,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                         );
                       })}
                     </g>
-                    {decipherMode && (
-                      <g transform={`translate(${cmd.cx}, ${cmd.cy + cmd.r + 13})`} pointerEvents="none">
-                        <rect
-                          x={-Math.min(cmd.plain_label.length * 3.6 + 10, 120)}
-                          y={-9}
-                          width={Math.min(cmd.plain_label.length * 7.2 + 20, 240)}
-                          height={17}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.8}
-                        />
-                        <text x={0} y={3} textAnchor="middle" fontSize={9.5} fill={discInk} fontFamily="ui-monospace, SFMono-Regular, monospace">
-                          {cmd.plain_label}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -1105,7 +1021,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                 return renderCoreEmblem(cmd);
               case 'arc_runes': {
                 const c = zoneColor(cmd.zone_id, discInk);
-                const isSel = selectedZoneId === cmd.zone_id || hoveredZone === cmd.zone_id;
                 return (
                   <g
                     key={cmd.id}
@@ -1114,27 +1029,16 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                       e.stopPropagation();
                       selectZone(cmd.zone_id);
                     }}
-                    onPointerEnter={() => setHoveredZone(cmd.zone_id)}
-                    onPointerLeave={() => setHoveredZone((x) => (x === cmd.zone_id ? null : x))}
+                    onPointerEnter={() =>
+                      enterZone(
+                        cmd.zone_id,
+                        cmd.plain_text,
+                        cmd.plain_text.startsWith('invariant:') ? '主円 不変条件 (Contract)' : '主円',
+                      )
+                    }
+                    onPointerLeave={() => leaveZone(cmd.zone_id)}
                   >
                     {renderArcTokens(cmd.id, cmd.cx, cmd.cy, cmd.r, cmd.start_angle, cmd.end_angle, cmd.tokens, c, 9.5)}
-                    {decipherMode && cmd.plain_text.startsWith('invariant:') && (
-                      <g transform={`translate(${cmd.cx}, ${cmd.cy + cmd.r + 12})`} pointerEvents="none">
-                        <rect
-                          x={-Math.min(cmd.plain_text.length * 3.5 + 10, 120)}
-                          y={-9}
-                          width={Math.min(cmd.plain_text.length * 7.0 + 20, 240)}
-                          height={17}
-                          rx={4}
-                          fill={discFill}
-                          stroke={c}
-                          strokeWidth={0.8}
-                        />
-                        <text x={0} y={3} textAnchor="middle" fontSize={9.5} fill={discInk} fontFamily="ui-monospace, SFMono-Regular, monospace">
-                          {cmd.plain_text}
-                        </text>
-                      </g>
-                    )}
                   </g>
                 );
               }
@@ -1149,7 +1053,6 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
 export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
   scene,
   glyphPack,
-  decipherMode,
   inkTheme,
   selectedZoneId,
   activeZoneId,
@@ -1159,6 +1062,8 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
   onJumpClass,
 }) => {
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
+  const [hoverTip, setHoverTip] = useState<HoverTipInfo | null>(null);
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null,
   );
@@ -1178,9 +1083,12 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
     const d = dragRef.current;
     if (!d) return;
-    const rect = containerRef.current?.getBoundingClientRect();
     const fit = rect ? Math.min(rect.width / scene.width, rect.height / scene.height) * view.scale : 1;
     setView((v) => ({
       ...v,
@@ -1193,6 +1101,11 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
     dragRef.current = null;
   };
 
+  const containerW = containerRef.current?.clientWidth ?? 900;
+  const containerH = containerRef.current?.clientHeight ?? 700;
+  const tipLeft = Math.min(Math.max(12, cursorPos.x + 14), Math.max(12, containerW - 350));
+  const tipTop = Math.min(Math.max(12, cursorPos.y + 16), Math.max(12, containerH - 72));
+
   return (
     <div
       ref={containerRef}
@@ -1202,6 +1115,7 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
       onPointerDown={handlePointerDownBg}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerLeave={() => setHoverTip(null)}
     >
       <svg
         ref={svgRef}
@@ -1229,7 +1143,6 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
             <ClassSceneContent
               scene={scene}
               glyphPack={glyphPack}
-              decipherMode={decipherMode}
               inkTheme={inkTheme}
               selectedZoneId={selectedZoneId}
               activeZoneId={activeZoneId}
@@ -1237,10 +1150,18 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
               interactive
               onSelectZone={onSelectZone}
               onJumpClass={onJumpClass}
+              onHoverTip={setHoverTip}
             />
           </g>
         </g>
       </svg>
+
+      {hoverTip && (
+        <div className="hover-decipher-tooltip" style={{ left: tipLeft, top: tipTop }}>
+          <div>{hoverTip.text}</div>
+          {hoverTip.sub && <span className="hover-decipher-sub">{hoverTip.sub}</span>}
+        </div>
+      )}
 
       <div className="canvas-hud">
         <button type="button" onClick={() => setView({ x: 0, y: 0, scale: 1 })}>

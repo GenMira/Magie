@@ -1,12 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { GlyphPack } from '../core/glyphPack';
 import type { DeploymentScene, GlyphToken } from '../core/types';
-import { ClassSceneContent, GlyphIcon, renderHatchedTicks } from './SkimaCircleRenderer';
+import { ClassSceneContent, GlyphIcon, renderHatchedTicks, type HoverTipInfo } from './SkimaCircleRenderer';
 
 interface DeploymentCircleRendererProps {
   scene: DeploymentScene;
   glyphPack: GlyphPack;
-  decipherMode: boolean;
   inkTheme: 'dark' | 'light';
   selectedFileId: string | null;
   activeFileId: string | null;
@@ -39,7 +38,6 @@ function quadPoint(
 export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> = ({
   scene,
   glyphPack,
-  decipherMode,
   inkTheme,
   selectedFileId,
   activeFileId,
@@ -50,6 +48,8 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
 }) => {
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const [hoveredFileId, setHoveredFileId] = useState<string | null>(null);
+  const [hoverTip, setHoverTip] = useState<HoverTipInfo | null>(null);
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null,
   );
@@ -77,9 +77,12 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
     const d = dragRef.current;
     if (!d) return;
-    const rect = containerRef.current?.getBoundingClientRect();
     const fit = rect
       ? Math.min(rect.width / scene.width, rect.height / scene.height) * view.scale
       : 1;
@@ -209,6 +212,11 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
     );
   };
 
+  const containerW = containerRef.current?.clientWidth ?? 900;
+  const containerH = containerRef.current?.clientHeight ?? 700;
+  const tipLeft = Math.min(Math.max(12, cursorPos.x + 14), Math.max(12, containerW - 350));
+  const tipTop = Math.min(Math.max(12, cursorPos.y + 16), Math.max(12, containerH - 72));
+
   return (
     <div
       ref={containerRef}
@@ -218,6 +226,10 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
       onPointerDown={handlePointerDownBg}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerLeave={() => {
+        setHoveredFileId(null);
+        setHoverTip(null);
+      }}
     >
       <svg
         ref={svgRef}
@@ -496,7 +508,14 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
 
           {/* 5. AUXILIARY STDLIB SEALS & PEARL ORBS */}
           {scene.aux_orbs.map((orb) => (
-            <g key={orb.id} style={{ color: ink }} pointerEvents="none">
+            <g
+              key={orb.id}
+              style={{ color: ink, cursor: orb.label ? 'default' : undefined }}
+              onPointerEnter={() => {
+                if (orb.label) setHoverTip({ text: orb.label, sub: '標準ライブラリ封印' });
+              }}
+              onPointerLeave={() => setHoverTip(null)}
+            >
               <circle
                 cx={orb.cx}
                 cy={orb.cy}
@@ -525,30 +544,6 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
                 orb.r > 20 ? 11 : 9,
                 grandBandInk,
               )}
-              {decipherMode && orb.label && (
-                <g transform={`translate(${orb.cx}, ${orb.cy + orb.r + 14})`}>
-                  <rect
-                    x={-Math.min(orb.label.length * 4 + 10, 80)}
-                    y={-9}
-                    width={Math.min(orb.label.length * 8 + 20, 160)}
-                    height={18}
-                    rx={4}
-                    fill={grandBandFill}
-                    stroke={ink}
-                    strokeWidth={0.8}
-                  />
-                  <text
-                    x={0}
-                    y={3.5}
-                    textAnchor="middle"
-                    fontSize={10}
-                    fill={grandBandInk}
-                    fontFamily="ui-monospace, SFMono-Regular, monospace"
-                  >
-                    {orb.label}
-                  </text>
-                </g>
-              )}
             </g>
           ))}
 
@@ -571,10 +566,19 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
                   e.stopPropagation();
                   onOpenClass(node.file_id);
                 }}
-                onPointerEnter={() => setHoveredFileId(node.file_id)}
-                onPointerLeave={() =>
-                  setHoveredFileId((cur) => (cur === node.file_id ? null : cur))
-                }
+                onPointerEnter={() => {
+                  setHoveredFileId(node.file_id);
+                  setHoverTip({
+                    text: `${node.package}.${node.class_name}`,
+                    sub: node.is_entry
+                      ? 'エントリ中央核 · Wクリックで編集'
+                      : `継承層 L${node.depth} · Wクリックで編集`,
+                  });
+                }}
+                onPointerLeave={() => {
+                  setHoveredFileId((cur) => (cur === node.file_id ? null : cur));
+                  setHoverTip(null);
+                }}
               >
                 {/* Clean opaque circular shield so polygon lines & arcs cleanly pass behind each class circle */}
                 <circle
@@ -592,7 +596,6 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
                   <ClassSceneContent
                     scene={node.scene}
                     glyphPack={glyphPack}
-                    decipherMode={false}
                     inkTheme={inkTheme}
                     selectedZoneId={null}
                     activeZoneId={isAct ? activeZoneId : null}
@@ -600,34 +603,6 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
                     interactive={false}
                   />
                 </g>
-
-                {/* Decipher label shown ONLY when decipherMode is explicitly ON */}
-                {decipherMode && (
-                  <g transform={`translate(${node.cx}, ${node.cy + node.radius + 18})`} pointerEvents="none">
-                    <rect
-                      x={-Math.min(node.class_name.length * 5.2 + 16, 110)}
-                      y={-11}
-                      width={Math.min(node.class_name.length * 10.4 + 32, 220)}
-                      height={22}
-                      rx={5}
-                      fill={grandBandFill}
-                      stroke={haloColor}
-                      strokeWidth={1.1}
-                    />
-                    <text
-                      x={0}
-                      y={4}
-                      textAnchor="middle"
-                      fontSize={12}
-                      fontWeight={700}
-                      fill={grandBandInk}
-                      fontFamily="ui-monospace, SFMono-Regular, monospace"
-                    >
-                      {node.class_name}
-                      {node.is_entry ? ' [ENTRY]' : ` (L${node.depth})`}
-                    </text>
-                  </g>
-                )}
               </g>
             );
           })}
@@ -635,12 +610,19 @@ export const DeploymentCircleRenderer: React.FC<DeploymentCircleRendererProps> =
         </g>
       </svg>
 
+      {hoverTip && (
+        <div className="hover-decipher-tooltip" style={{ left: tipLeft, top: tipTop }}>
+          <div>{hoverTip.text}</div>
+          {hoverTip.sub && <span className="hover-decipher-sub">{hoverTip.sub}</span>}
+        </div>
+      )}
+
       <div className="canvas-hud">
         <button type="button" onClick={() => setView({ x: 0, y: 0, scale: 1 })}>
           ⌖ 全体表示 ({Math.round(view.scale * 100)}%)
         </button>
         <span className="hud-hint">
-          ✦ 術式展開モード（対称多角形＋継承ツリー順） / ホイールで拡大すると衛星クラス内のルーンも閲覧可 / クラス円をWクリックで編集タブへ移動
+          ✦ 全体描画モード / ホイールで拡大すると衛星クラス内のルーンも閲覧可 / クラス円をWクリックで編集タブへ移動
         </span>
       </div>
     </div>

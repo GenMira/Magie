@@ -1,3 +1,5 @@
+mod backend;
+
 pub mod c_gen;
 pub mod check;
 pub mod deploy;
@@ -13,13 +15,80 @@ pub mod scene;
 mod tests {
     use super::*;
 
+    fn benchmark_lines(stdout: &str) -> (String, Vec<String>) {
+        let mut output = String::new();
+        let mut benches = Vec::new();
+        for line in stdout.split_inclusive('\n') {
+            if let Some(bench) = line.strip_prefix("[bench] ") {
+                let (method, duration) = bench
+                    .split_once("(): ")
+                    .expect("benchmark method and duration");
+                assert!(method.split_once('.').is_some(), "{line}");
+                let ms = duration.strip_suffix(" ms\n").expect("benchmark units");
+                let (whole, cents) = ms.split_once('.').expect("benchmark decimal point");
+                assert!(
+                    !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit()),
+                    "{line}"
+                );
+                assert!(
+                    cents.len() == 2 && cents.bytes().all(|b| b.is_ascii_digit()),
+                    "{line}"
+                );
+                benches.push(method.to_string());
+            } else {
+                output.push_str(line);
+            }
+        }
+        (output, benches)
+    }
+
+    fn assert_native_parity(project: &ir::GrimoireProject, name: &str) -> (String, Vec<String>) {
+        use std::process::Command;
+        let interpreted = interp::interpret_project(project, 50_000);
+        assert!(
+            interpreted.error.is_none(),
+            "{name}: {:?}",
+            interpreted.error
+        );
+        assert!(interpreted.invariant_violation.is_none(), "{name}");
+        assert_eq!(interpreted.exit_code, 0, "{name}");
+
+        let dir = std::env::temp_dir().join(format!("magie_test_{}_{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("project.c");
+        let binary = dir.join("project");
+        let code = c_gen::generate_project_c(project);
+        assert!(code.contains("int main(void)"));
+        std::fs::write(&source, &code).unwrap();
+        let compile = Command::new("clang")
+            .args(["-std=c99", "-O2"])
+            .arg(&source)
+            .arg("-o")
+            .arg(&binary)
+            .output()
+            .expect("Run Clang");
+        let diagnostics = String::from_utf8_lossy(&compile.stderr);
+        assert!(
+            compile.status.success(),
+            "{name}: {diagnostics}\nC source: {}",
+            source.display()
+        );
+        assert!(compile.stderr.is_empty(), "{name}: {diagnostics}");
+        let native = Command::new(&binary).output().unwrap();
+        assert!(
+            native.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        let native = String::from_utf8(native.stdout).unwrap();
+        let actual = benchmark_lines(&interpreted.stdout);
+        assert_eq!(benchmark_lines(&native), actual, "{name}");
+        actual
+    }
+
     #[test]
     fn test_all_presets_compile_with_clang_and_match_interpreter() {
-        use std::process::Command;
-        let has_clang = Command::new("clang").arg("--version").output().is_ok();
-        let dir = std::env::temp_dir().join(format!("magie_test_{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-
         for preset in presets::builtin_project_presets() {
             let diags = check::check_project(&preset.project);
             assert!(
@@ -28,56 +97,236 @@ mod tests {
                 preset.id,
                 diags
             );
-
-            // Scene generation for every class plane in the project
             for file in &preset.project.files {
-                let sc = layout::build_class_scene(&preset.project, &file.id);
-                assert!(!sc.commands.is_empty());
-                assert!(!sc.zones.is_empty());
+                let scene = layout::build_class_scene(&preset.project, &file.id);
+                assert!(!scene.commands.is_empty());
+                assert!(!scene.zones.is_empty());
             }
-
-            // Interpreter execution
-            let interp_res = interp::interpret_project(&preset.project, 50_000);
-            assert!(
-                interp_res.error.is_none(),
-                "Interpreter failed for {}: {:?}",
-                preset.id,
-                interp_res.error
-            );
-            assert_eq!(interp_res.exit_code, 0);
-
-            // C99 codegen & native Apple clang verification
-            let c_code = c_gen::generate_project_c(&preset.project);
-            assert!(c_code.contains("int main(void)"));
-            if has_clang {
-                let src = dir.join(format!("{}.c", preset.id));
-                let bin = dir.join(format!("{}_bin", preset.id));
-                std::fs::write(&src, &c_code).unwrap();
-                let comp = Command::new("clang")
-                    .args(["-std=c99", "-O2"])
-                    .arg(&src)
-                    .arg("-o")
-                    .arg(&bin)
-                    .output()
-                    .unwrap();
-                assert!(
-                    comp.status.success(),
-                    "clang failed for {}:\n{}\nstderr: {}",
-                    preset.id,
-                    c_code,
-                    String::from_utf8_lossy(&comp.stderr)
-                );
-                let run = Command::new(&bin).output().unwrap();
-                assert!(run.status.success());
-                let native_out = String::from_utf8_lossy(&run.stdout).to_string();
-                assert_eq!(
-                    native_out, interp_res.stdout,
-                    "Native clang output != interpreter output for {}",
-                    preset.id
-                );
-            }
+            assert_native_parity(&preset.project, &preset.id);
         }
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn showcase() -> ir::GrimoireProject {
+        presets::builtin_project_presets()
+            .into_iter()
+            .find(|preset| preset.id == "v03_showcase")
+            .unwrap()
+            .project
+    }
+
+    fn replace_methods(project: &mut ir::GrimoireProject, class_name: &str, source: &str) {
+        let known = c_gen::collect_all_types(project);
+        let file = project
+            .files
+            .iter_mut()
+            .find(|file| file.class_name == class_name)
+            .unwrap();
+        let parsed = parser::parse_methods_buffer(source, class_name, file.kind, &known);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        file.methods = parsed.methods;
+        file.methods_source = Some(source.into());
+    }
+
+    #[test]
+    fn v03_showcase_has_scenes_and_expected_output() {
+        let project = showcase();
+        assert!(check::check_project(&project).is_empty());
+        for file in &project.files {
+            assert!(file.methods_source.is_some());
+            let scene = layout::build_class_scene(&project, &file.id);
+            assert!(!scene.commands.is_empty());
+            assert!(!scene.zones.is_empty());
+        }
+        assert_eq!(deploy::build_deployment_scene(&project).nodes.len(), 6);
+        let (output, benches) = assert_native_parity(&project, "showcase_output");
+        assert_eq!(benches, ["ArcaneMath.fib"]);
+        assert_eq!(
+            output,
+            concat!(
+                "Hello, Tarou!\n",
+                "[trace] -> Student.updateGrade(4)\n",
+                "[trace] <- Student.updateGrade() = nil\n",
+                "[0] Student: Tarou (Computer Science, Grade 2 / Upper)\n",
+                "[1] Student: Miram (Magick Engineering, Grade 4 / Senior)\n",
+                "range sum = 6\n",
+                "fib(30) = 832040\n",
+                "North is vertical\n",
+                "horizontal\n",
+                "collections = 8, error = nil\n",
+                "division rejected = Division by zero\n",
+            )
+        );
+    }
+
+    #[test]
+    fn v03_propagation_bypasses_invariants_on_error() {
+        let mut project = showcase();
+        replace_methods(
+            &mut project,
+            "Student",
+            r#"
+@override
+public func (Student s) greet() string => s.name
+
+public func (Student s) reject() err {
+    s.grade = 9
+    return err("rejected")
+}
+
+public func (Student s) tupleError() (int, err) {
+    s.reject()?
+    return 42, nil
+}
+
+public func (Student s) errorOnly() err {
+    var unused = s.tupleError()?
+    return nil
+}
+
+func (Student s)repair() err {
+    s.grade = 3
+    return nil
+}
+"#,
+        );
+        replace_methods(
+            &mut project,
+            "Main",
+            r#"
+public func main() int {
+    var student = new Student("Miram", 1, "Arcana")
+    var e = student.errorOnly()
+    var answer, problem = student.tupleError()
+    println($"errors: {e}, ({answer}, {problem})")
+    println(student.repair())
+    return 0
+}
+"#,
+        );
+        assert!(check::check_project(&project).is_empty());
+        let (output, _) = assert_native_parity(&project, "v03_propagation");
+        assert_eq!(output, "errors: rejected, (0, rejected)\nnil\n");
+    }
+
+    #[test]
+    fn v03_collection_switch_cache_and_interface_parity() {
+        let mut project = showcase();
+        let mut speaker = project
+            .files
+            .iter()
+            .find(|file| file.class_name == "People")
+            .unwrap()
+            .clone();
+        speaker.id = "showcase/Speaker.magie".into();
+        speaker.class_name = "Speaker".into();
+        speaker.implements = vec!["Greeter".into()];
+        project.files.push(speaker);
+        replace_methods(
+            &mut project,
+            "Speaker",
+            r#"
+@override
+public func (Speaker s) greet() string {
+    s.name = $"<{s.name}>"
+    return s.name
+}
+"#,
+        );
+        replace_methods(
+            &mut project,
+            "Main",
+            r#"
+public func bind(Greeter g) Greeter => g
+
+@cache
+public func remember(string name, Direction direction, bool enabled, double rate) {
+    println($"remember {name} {direction} {enabled} {rate}")
+}
+
+public func main() int {
+    int a, b, c = 1, 2, 3
+    var numbers = List<int> [a, b, c]
+    numbers[-1] = 9
+    numbers.reverse()
+    numbers.set(1, 5)
+    println($"list {numbers.get(-1)} {numbers.contains(5)} {numbers.contains(2)}")
+    for i, x in numbers {
+        switch i {
+        case 0:
+            continue
+        case 1, 2:
+            println($"{i}:{x}")
+            break
+        default:
+            println("unexpected")
+        }
+        println("after switch")
+    }
+    var tail, tailErr = numbers.pop()
+    println($"tail {tail} {tailErr} {numbers.len()}")
+
+    var queue = new Queue<int>()
+    var stack = new Stack<int>()
+    for i in 1..=12 {
+        queue.push(i)
+        stack.push(i)
+    }
+    var front, qe = queue.peek()
+    var top, se = stack.peek()
+    var first, dropFirst = queue.pop()
+    var last, dropLast = stack.pop()
+    for !queue.isEmpty() {
+        queue.pop()
+    }
+    var empty, missing = queue.pop()
+    println($"ends {front}/{top} {first}/{last} {qe}/{se} {dropFirst}/{dropLast} {empty}/{missing}")
+    println($"fib35 {ArcaneMath.fib(35)}")
+    println($"{Direction.South} {ArcaneMath.describe(Direction.South, "short")}")
+    println($"double {1.23456789} {0.000001} {1000000.0} {-0.0}")
+    remember("name", Direction.North, true, 1.25)
+    remember($"{"name"}", Direction.North, true, 1.25)
+    remember("name", Direction.South, true, 1.25)
+
+    var saved = $"saved {1}"
+    for i in 0..40 {
+        var scratch = $"temporary {i}"
+    }
+    println($"{saved} / {$"inner {true}"} / {$"other {nil}"}")
+
+    var speaker = new Speaker("Aria")
+    List<Greeter> greeters = [bind(speaker)]
+    Greeter alias = greeters[0]
+    println(alias.greet())
+    println(greeters[0].greet())
+    println(speaker.greet())
+    for (int i = 0; i < 3; i = i + 1) {
+        if i == 0 {
+            continue
+        } else if i == 2 {
+            break
+        } else {
+            println(i)
+        }
+    }
+    return 0
+}
+"#,
+        );
+        let diagnostics = check::check_project(&project);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let (output, benches) = assert_native_parity(&project, "v03_collections");
+        assert_eq!(benches, ["ArcaneMath.fib"]);
+        assert_eq!(
+            output,
+            concat!(
+                "list 1 true false\n1:5\nafter switch\n2:1\nafter switch\ntail 1 nil 2\n",
+                "ends 1/12 1/12 nil/nil nil/nil 0/empty Queue\n",
+                "fib35 9227465\nSouth vertical\ndouble 1.23457 1e-06 1e+06 -0\n",
+                "remember name North true 1.25\nremember name South true 1.25\n",
+                "saved 1 / inner true / other nil\n",
+                "<Aria>\n<<Aria>>\n<Aria>\n1\n",
+            )
+        );
     }
 
     #[test]
@@ -153,7 +402,11 @@ mod tests {
                     "Every method in {} should start with a major section delimiter",
                     file.id
                 );
-                assert!(stmt_delims > 0, "{} should have statement/field delimiters", file.id);
+                if file.kind == ir::PlaneKind::Interface {
+                    assert_eq!(stmt_delims, 0, "{} should only have signature delimiters", file.id);
+                } else {
+                    assert!(stmt_delims > 0, "{} should have statement/field delimiters", file.id);
+                }
 
                 // Ensure no two packed ArcSectors overlap on the same concentric track
                 for ((_x, _y, _r), mut segs) in tracks {

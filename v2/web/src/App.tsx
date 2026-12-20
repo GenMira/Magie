@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorTabs } from './components/EditorTabs';
 import { ExplorerSidebar } from './components/ExplorerSidebar';
-import { GlyphStudioModal } from './components/GlyphStudioModal';
+import { SettingsModal } from './components/SettingsModal';
 import { ZoneInspector } from './components/ZoneInspector';
 import { loadGlyphPack, type GlyphPack } from './core/glyphPack';
 import { checkLocalClangHealth, runGrimoireProject, type RunnerKind } from './core/runner';
@@ -12,6 +12,7 @@ import type {
   Diagnostic,
   ExecResult,
   GrimoireProject,
+  PlaneKind,
   ProjectPreset,
 } from './core/types';
 import {
@@ -19,8 +20,10 @@ import {
   buildDeploymentScene,
   checkProject,
   ensureWasmReady,
+  formatMethodsBuffer,
   generateProjectCCode,
   getProjectPresets,
+  parseMethodsBuffer,
 } from './core/wasmBridge';
 import { DeploymentCircleRenderer } from './renderer/DeploymentCircleRenderer';
 import { SkimaCircleRenderer } from './renderer/SkimaCircleRenderer';
@@ -36,6 +39,22 @@ const TRACE_SPEED_PRESETS = [
 
 type TraceSpeedId = (typeof TRACE_SPEED_PRESETS)[number]['id'];
 
+const PLANE_LABELS: Record<PlaneKind, string> = {
+  class: 'クラス',
+  interface: 'インターフェース',
+  enum: 'Enum',
+};
+
+const clampDrawerWidth = (width: number) => Math.min(780, Math.max(320, width));
+
+function saveDrawerWidth(width: number) {
+  try {
+    window.localStorage.setItem('magie_drawer_width', String(width));
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
 export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -49,9 +68,26 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<'class' | 'deploy'>('class');
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
 
-  const [decipherMode, setDecipherMode] = useState(false);
-  const [inkTheme, setInkTheme] = useState<'dark' | 'light'>('dark');
+  const [inkTheme, setInkTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = window.localStorage.getItem('magie_dark_mode');
+      if (saved === 'false') return 'light';
+    } catch {
+      // ignore storage access errors
+    }
+    return 'dark';
+  });
   const [rightTab, setRightTab] = useState<'inspector' | 'c_code' | 'console'>('inspector');
+  const [drawerWidth, setDrawerWidth] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('magie_drawer_width');
+      if (saved?.trim() && Number.isFinite(Number(saved))) return clampDrawerWidth(Number(saved));
+    } catch {
+      // Ignore storage access errors.
+    }
+    return 440;
+  });
+  const drawerDrag = useRef<{ pointerId: number; x: number; width: number; latestWidth: number } | null>(null);
   const [runnerKind, setRunnerKind] = useState<RunnerKind>('wasm_interp');
   const [clangHealthy, setClangHealthy] = useState(false);
   const [execResult, setExecResult] = useState<ExecResult | null>(null);
@@ -68,9 +104,47 @@ export const App: React.FC = () => {
     }
     return 'fast';
   });
-  const [showGlyphStudio, setShowGlyphStudio] = useState(false);
+  const [showFileMenu, setShowFileMenu] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [autoFocusNonce, setAutoFocusNonce] = useState(0);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const fileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const handleToggleDarkMode = (isDark: boolean) => {
+    setInkTheme(isDark ? 'dark' : 'light');
+    try {
+      window.localStorage.setItem('magie_dark_mode', String(isDark));
+    } catch {
+      // ignore storage access errors
+    }
+  };
+
+  useEffect(() => {
+    if (!showFileMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+        setShowFileMenu(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowFileMenu(false);
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [showFileMenu]);
+
+  useEffect(() => {
+    if (!showSettings) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSettings(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showSettings]);
 
   useEffect(() => {
     let alive = true;
@@ -112,15 +186,6 @@ export const App: React.FC = () => {
     return project.files.find((f) => f.id === activeFileId) || project.files[0] || null;
   }, [project, activeFileId]);
 
-  const scene: ClassScene | null = useMemo(() => {
-    if (!ready || !project || !activeFile) return null;
-    try {
-      return buildClassScene(project, activeFile.id);
-    } catch {
-      return null;
-    }
-  }, [ready, project, activeFile]);
-
   const deploymentScene: DeploymentScene | null = useMemo(() => {
     if (!ready || !project || viewMode !== 'deploy') return null;
     try {
@@ -139,14 +204,23 @@ export const App: React.FC = () => {
     }
   }, [ready, project]);
 
+  const scene: ClassScene | null = useMemo(() => {
+    if (!ready || !project || !activeFile) return null;
+    try {
+      return buildClassScene(project, activeFile.id, diagnostics);
+    } catch {
+      return null;
+    }
+  }, [ready, project, activeFile, diagnostics]);
+
   const generatedC = useMemo(() => {
-    if (!ready || !project) return '';
+    if (!ready || !project || rightTab !== 'c_code') return '';
     try {
       return generateProjectCCode(project);
     } catch (err) {
       return `/* Error: ${String(err)} */`;
     }
-  }, [ready, project]);
+  }, [ready, project, rightTab]);
 
   const traceSpeed = useMemo(
     () => TRACE_SPEED_PRESETS.find((p) => p.id === traceSpeedId) || TRACE_SPEED_PRESETS[2],
@@ -193,7 +267,7 @@ export const App: React.FC = () => {
   const errorZoneIds = useMemo(() => {
     const s = new Set<string>();
     for (const d of diagnostics) {
-      if (d.file_id === activeFile?.id) s.add(d.zone_id);
+      if (d.file_id === activeFile?.id && d.severity === 'error') s.add(d.zone_id);
     }
     if (execResult?.invariant_violation && activeFile) {
       s.add(`${activeFile.id}:core`);
@@ -232,6 +306,7 @@ export const App: React.FC = () => {
         const next = prev.filter((id) => id !== fileId);
         if (activeFileId === fileId && next.length > 0) {
           setActiveFileId(next[next.length - 1]);
+          setSelectedZoneId(`${next[next.length - 1]}:core`);
         }
         return next;
       });
@@ -242,7 +317,7 @@ export const App: React.FC = () => {
   const handleJumpClass = useCallback(
     (className: string) => {
       if (!project) return;
-      const target = project.files.find((f) => f.class_name === className);
+      const target = project.files.find((f) => f.class_name === className || `${f.package}.${f.class_name}` === className);
       if (target) {
         handleOpenFile(target.id);
       }
@@ -250,15 +325,20 @@ export const App: React.FC = () => {
     [project, handleOpenFile],
   );
 
-  const handleCreateClass = () => {
+  const handleCreateClass = (kind: PlaneKind = 'class') => {
     if (!project) return;
-    const rawName = window.prompt('新規クラスの英語名を入力してください（例: Course）');
+    const label = PLANE_LABELS[kind];
+    const rawName = window.prompt(`新規${label}の英語名を入力してください`);
     const className = rawName?.trim();
     if (!className) return;
+    if (!/^[a-zA-Z_]\w*$/.test(className)) {
+      window.alert('名前には英字・数字・アンダースコアを使い、先頭は英字かアンダースコアにしてください');
+      return;
+    }
     const pkg = activeFile?.package || 'app';
     const newId = `${pkg}/${className}.magie`;
     if (project.files.some((f) => f.id === newId || f.class_name === className)) {
-      alert('同じ名前のクラス平面がすでに存在します');
+      window.alert('同じ名前の平面がすでに存在します');
       return;
     }
     const newFile: ClassFile = {
@@ -266,12 +346,20 @@ export const App: React.FC = () => {
       package: pkg,
       class_name: className,
       is_entry: false,
-      summary: `${className} クラス平面`,
-      imports: [{ id: `imp:stdio:${Date.now()}`, target: '<stdio.h>', is_stdlib: true }],
+      kind,
+      summary: `${className} ${label}平面`,
+      imports: [],
       extends: null,
       implements: [],
       invariants: [],
-      fields: [
+      fields: [],
+      structs: [],
+      constructor: null,
+      methods: [],
+    };
+    if (kind === 'class') {
+      newFile.imports = [{ id: `imp:stdio:${Date.now()}`, target: '<stdio.h>', is_stdlib: true }];
+      newFile.fields = [
         {
           id: `fld:id:${Date.now()}`,
           name: 'id',
@@ -279,16 +367,15 @@ export const App: React.FC = () => {
           visibility: 'private',
           default_expr: '0',
         },
-      ],
-      structs: [],
-      constructor: {
+      ];
+      newFile.constructor = {
         id: `ctor:${className}`,
         params: [{ name: 'id', ty: 'int' }],
         body: ['this.id = id'],
-      },
-      methods: [
+      };
+      newFile.methods = [
         {
-          id: `m:getId:${Date.now()}`,
+          id: 'm:getId',
           name: 'getId',
           return_type: 'int',
           params: [],
@@ -296,8 +383,8 @@ export const App: React.FC = () => {
           is_static: false,
           body: ['return this.id'],
         },
-      ],
-    };
+      ];
+    }
     setProject((p) => (p ? { ...p, files: [...p.files, newFile] } : p));
     handleOpenFile(newId);
   };
@@ -310,79 +397,45 @@ export const App: React.FC = () => {
     setOpenFileIds((prev) => prev.filter((id) => id !== fileId));
     if (activeFileId === fileId) {
       setActiveFileId(remaining[0].id);
+      setSelectedZoneId(`${remaining[0].id}:core`);
     }
   };
 
+  const fileId = activeFile?.id;
   const handleUpdateActiveFile = useCallback(
     (updater: (f: ClassFile) => ClassFile) => {
       setProject((prev) => {
-        if (!prev || !activeFile) return prev;
-        return {
-          ...prev,
-          files: prev.files.map((f) => (f.id === activeFile.id ? updater(f) : f)),
-        };
+        const file = prev?.files.find((entry) => entry.id === fileId);
+        if (!prev || !file) return prev;
+        const nextFile = updater(file);
+        if (nextFile === file) return prev;
+        const nextProject = { ...prev, files: prev.files.map((entry) => entry === file ? nextFile : entry) };
+        if (nextFile.kind !== file.kind || nextFile.class_name !== file.class_name) {
+          const source = nextFile.methods_source ??
+            (nextFile.kind !== file.kind && file.methods.length ? formatMethodsBuffer(prev, file.id) : null);
+          if (source !== null) {
+            nextFile.methods_source = source;
+            nextFile.methods = nextFile.kind === 'enum' ? [] : parseMethodsBuffer(nextProject, file.id, source).methods;
+          }
+        }
+        return nextProject;
       });
     },
-    [activeFile],
+    [fileId],
   );
+
+  const handleSelectInspectorZone = (zoneId: string) => {
+    setSelectedZoneId(zoneId);
+    setRightTab('inspector');
+    if (zoneId.startsWith('m:') || zoneId.startsWith('buffer:')) setAutoFocusNonce((n) => n + 1);
+  };
 
   // Insert a new line / entry after (Enter) or before (Shift+Enter) the currently selected section or ring!
   const handleInsertAfterSelected = useCallback(
     (zoneId: string, after: boolean) => {
       if (!activeFile) return;
 
-      // 1. Outermost Ring: Method line (`m:xxx:L3`)
-      const methodLineMatch = zoneId.match(/^(m:.+):L(\d+)$/);
-      if (methodLineMatch) {
-        const methodId = methodLineMatch[1];
-        const lineNum = Number(methodLineMatch[2]);
-        const targetMethod = activeFile.methods.find((m) => m.id === methodId);
-        if (targetMethod) {
-          const curIdx = Math.max(0, Math.min(targetMethod.body.length, lineNum - 1));
-          const insertIdx = after ? Math.min(targetMethod.body.length, curIdx + 1) : curIdx;
-          handleUpdateActiveFile((f) => ({
-            ...f,
-            methods: f.methods.map((m) => {
-              if (m.id !== methodId) return m;
-              const nextBody = [...m.body];
-              nextBody.splice(insertIdx, 0, '');
-              return { ...m, body: nextBody };
-            }),
-          }));
-          setSelectedZoneId(`${methodId}:L${insertIdx + 1}`);
-          setRightTab('inspector');
-          setAutoFocusNonce((n) => n + 1);
-          return;
-        }
-      }
-
-      // 2. Outermost Ring: Method major section seal / header / rim medallion (`m:xxx`) -> spawn a new method section!
-      if (zoneId.startsWith('m:')) {
-        const curIdx = activeFile.methods.findIndex((m) => m.id === zoneId);
-        if (curIdx !== -1) {
-          const insertIdx = after ? curIdx + 1 : curIdx;
-          const newId = `m:spell_${Date.now()}`;
-          handleUpdateActiveFile((f) => {
-            const nextMethods = [...f.methods];
-            nextMethods.splice(insertIdx, 0, {
-              id: newId,
-              name: `spell${f.methods.length + 1}`,
-              return_type: 'void',
-              params: [],
-              visibility: 'public',
-              is_static: false,
-              body: [''],
-            });
-            return { ...f, methods: nextMethods };
-          });
-          setSelectedZoneId(newId);
-          setRightTab('inspector');
-          setAutoFocusNonce((n) => n + 1);
-          return;
-        }
-      }
-
-      // 3. Spanning Small Circle: Constructor line (`ctor:xxx:L2`)
+      // Spanning Small Circle: Constructor line (`ctor:xxx:L2`)
       const ctorLineMatch = zoneId.match(/^(ctor:.+):L(\d+)$/);
       if (ctorLineMatch && activeFile.constructor && activeFile.constructor.id === ctorLineMatch[1]) {
         const ctor = activeFile.constructor;
@@ -401,7 +454,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // 4. Spanning Small Circle: Constructor circle (`ctor:xxx`)
+      // Spanning Small Circle: Constructor circle (`ctor:xxx`)
       if (zoneId.startsWith('ctor:') && activeFile.constructor) {
         const ctor = activeFile.constructor;
         const insertIdx = after ? ctor.body.length : 0;
@@ -417,7 +470,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // 5. Intermediate Ring: Member field sector (`fld:xxx`) -> insert new field sector
+      // Intermediate Ring: Member field sector (`fld:xxx`)
       if (zoneId.startsWith('fld:')) {
         const curIdx = activeFile.fields.findIndex((fl) => fl.id === zoneId);
         const insertIdx =
@@ -440,7 +493,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // 6. Intermediate Ring: Moon Struct (`moon:xxx`) -> add new struct member
+      // Intermediate Ring: Moon Struct (`moon:xxx`)
       if (zoneId.startsWith('moon:')) {
         handleUpdateActiveFile((f) => ({
           ...f,
@@ -462,7 +515,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // 7. Central Main Circle: Core (`:core`) or Invariant (`inv:xxx`) -> add new invariant
+      // Central Main Circle: Core (`:core`) or Invariant (`inv:xxx`)
       if (zoneId.endsWith(':core') || zoneId.startsWith('inv:')) {
         const curIdx = activeFile.invariants.findIndex((inv) => inv.id === zoneId);
         const insertIdx =
@@ -483,7 +536,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // 8. Hexagram: package / import / extends -> insert new import edge
+      // Hexagram: package / import / extends
       if (
         zoneId.startsWith('imp:') ||
         zoneId.endsWith(':package') ||
@@ -517,24 +570,6 @@ export const App: React.FC = () => {
     (zoneId: string) => {
       if (!activeFile) return;
 
-      const methodLineMatch = zoneId.match(/^(m:.+):L(\d+)$/);
-      if (methodLineMatch) {
-        const methodId = methodLineMatch[1];
-        const idx = Number(methodLineMatch[2]) - 1;
-        const m = activeFile.methods.find((x) => x.id === methodId);
-        if (m && idx >= 0 && idx < m.body.length && m.body[idx].trim() === '' && m.body.length > 1) {
-          handleUpdateActiveFile((f) => ({
-            ...f,
-            methods: f.methods.map((x) =>
-              x.id === methodId ? { ...x, body: x.body.filter((_, i) => i !== idx) } : x,
-            ),
-          }));
-          const prevLine = Math.max(1, idx);
-          setSelectedZoneId(`${methodId}:L${prevLine}`);
-        }
-        return;
-      }
-
       const ctorLineMatch = zoneId.match(/^(ctor:.+):L(\d+)$/);
       if (ctorLineMatch && activeFile.constructor && activeFile.constructor.id === ctorLineMatch[1]) {
         const ctor = activeFile.constructor;
@@ -561,18 +596,27 @@ export const App: React.FC = () => {
   // Global keyboard shortcuts when a section or ring is selected on the magic circle (like v1!)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof HTMLElement ? e.target : null;
       const isTyping =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable);
-      if (isTyping || showGlyphStudio || viewMode !== 'class' || !selectedZoneId) return;
+          target.isContentEditable ||
+          target.closest('.monaco-editor'));
+      if (
+        e.defaultPrevented || isTyping || target?.closest('button, .drawer-resizer') ||
+        showSettings || showFileMenu || viewMode !== 'class' || !selectedZoneId
+      ) return;
 
       if (e.key === 'Enter') {
         e.preventDefault();
-        handleInsertAfterSelected(selectedZoneId, !e.shiftKey);
+        if (selectedZoneId.startsWith('m:') || selectedZoneId.startsWith('buffer:')) {
+          setRightTab('inspector');
+          setAutoFocusNonce((n) => n + 1);
+        } else {
+          handleInsertAfterSelected(selectedZoneId, !e.shiftKey);
+        }
         return;
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -600,7 +644,8 @@ export const App: React.FC = () => {
   }, [
     selectedZoneId,
     scene,
-    showGlyphStudio,
+    showSettings,
+    showFileMenu,
     viewMode,
     handleInsertAfterSelected,
     handleDeleteEmptySelected,
@@ -704,26 +749,14 @@ export const App: React.FC = () => {
 
   return (
     <div className="ide-shell">
-      {/* Top IDE Command Bar */}
+      {/* Top IDE Command Bar — Clean 4-Action Header */}
       <header className="topbar">
         <div className="topbar-left">
           <div className="brand">
             <span className="brand-sigil">✡</span>
             <span>magie</span>
-            <span className="brand-sub">1-PLANE = 1-CLASS OOP</span>
+            <span className="brand-sub">{project.name}</span>
           </div>
-          <select
-            className="preset-select"
-            value={presetId}
-            onChange={(e) => handleSelectPreset(e.target.value)}
-            aria-label="プロジェクトプリセット"
-          >
-            {presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
         </div>
 
         <div className="topbar-right">
@@ -731,61 +764,90 @@ export const App: React.FC = () => {
             type="button"
             className={`btn-toggle ${viewMode === 'deploy' ? 'active' : ''}`}
             onClick={() => setViewMode((m) => (m === 'deploy' ? 'class' : 'deploy'))}
-            title="全クラスを1つの大魔法陣として統合表示（術式展開）"
+            title="全クラスを統合した大魔法陣（全体描画）を切替"
           >
-            {viewMode === 'deploy' ? '✡ 術式展開中' : '✡ 術式展開'}
+            ✡ 全体描画
           </button>
-          <button
-            type="button"
-            className={`btn-toggle ${inkTheme === 'light' ? 'active' : ''}`}
-            onClick={() => setInkTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            title="漆黒×白銀 と SKIMA原画風の白紙×墨黒 を切替"
-          >
-            {inkTheme === 'dark' ? '◐ 漆黒モード' : '◑ 羊皮紙(墨黒)'}
-          </button>
-          <button
-            type="button"
-            className={`btn-toggle ${decipherMode ? 'active' : ''}`}
-            onClick={() => setDecipherMode((v) => !v)}
-          >
-            {decipherMode ? '👁 解読 ON' : '👁 解読モード'}
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => setShowGlyphStudio(true)}>
-            ᚱ グリフ差替
-          </button>
-          <button type="button" className="btn-ghost" onClick={handleExportSvg}>
-            ↓ SVG保存
-          </button>
-          <select
-            className="runner-select"
-            value={traceSpeedId}
-            onChange={(e) => handleChangeTraceSpeed(e.target.value as TraceSpeedId)}
-            aria-label="ステップ再生速度"
-            title="実行時の魔力トレース再生速度"
-          >
-            {TRACE_SPEED_PRESETS.map((sp) => (
-              <option key={sp.id} value={sp.id}>
-                {sp.label}
-              </option>
-            ))}
-          </select>
-          <select
-            className="runner-select"
-            value={runnerKind}
-            onChange={(e) => {
-              const next = e.target.value as RunnerKind;
-              setRunnerKind(next);
-              if (next === 'local_clang') {
-                void checkLocalClangHealth().then((h) => setClangHealthy(h.available));
-              }
-            }}
-            aria-label="実行エンジン"
-          >
-            <option value="wasm_interp">WASM内蔵（契約検証）</option>
-            <option value="local_clang">Local Clang ({clangHealthy ? '接続済' : '未起動'})</option>
-          </select>
+
+          <div className="file-menu-wrap" ref={fileMenuRef}>
+            <button
+              type="button"
+              className={`btn-toggle ${showFileMenu ? 'active' : ''}`}
+              onClick={() => setShowFileMenu((v) => !v)}
+              aria-expanded={showFileMenu}
+              aria-haspopup="menu"
+            >
+              ファイル ▾
+            </button>
+            {showFileMenu && (
+              <div className="file-dropdown" role="menu">
+                <button
+                  type="button"
+                  className="menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowFileMenu(false);
+                    handleExportSvg();
+                  }}
+                >
+                  <span>↓ SVGとして保存</span>
+                  <span className="menu-item-meta">.svg</span>
+                </button>
+                {(Object.entries(PLANE_LABELS) as [PlaneKind, string][]).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowFileMenu(false);
+                      handleCreateClass(kind);
+                    }}
+                  >
+                    <span>+ 新規{label}</span>
+                    <span className="menu-item-meta">.magie</span>
+                  </button>
+                ))}
+                <button type="button" className="menu-item" role="menuitem" disabled>
+                  <span>↑ ファイルアップロード</span>
+                  <span className="menu-item-meta">準備中</span>
+                </button>
+
+                <div className="menu-divider" />
+                <div className="menu-section-label">サンプルプロジェクトを開く</div>
+                {presets.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`menu-item ${presetId === p.id ? 'active' : ''}`}
+                    role="menuitem"
+                    onClick={() => {
+                      setShowFileMenu(false);
+                      handleSelectPreset(p.id);
+                    }}
+                  >
+                    <span>{p.title}</span>
+                    {presetId === p.id && <span className="menu-item-meta">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <button type="button" className="btn-invoke" onClick={handleInvoke} disabled={running}>
-            {running ? '詠唱中…' : '✦ プロジェクト実行'}
+            {running ? '実行中…' : '▶ 実行'}
+          </button>
+
+          <button
+            type="button"
+            className={`btn-ghost ${showSettings ? 'active' : ''}`}
+            onClick={() => {
+              setShowFileMenu(false);
+              setShowSettings(true);
+              void checkLocalClangHealth().then((h) => setClangHealthy(h.available));
+            }}
+          >
+            ⚙ 設定
           </button>
         </div>
       </header>
@@ -797,12 +859,9 @@ export const App: React.FC = () => {
           activeFileId={activeFile.id}
           selectedZoneId={selectedZoneId}
           onOpenFile={handleOpenFile}
-          onCreateClass={handleCreateClass}
+          onCreateClass={() => handleCreateClass()}
           onDeleteFile={handleDeleteFile}
-          onSelectZone={(z) => {
-            setSelectedZoneId(z);
-            setRightTab('inspector');
-          }}
+          onSelectZone={handleSelectInspectorZone}
         />
 
         <section className="editor-center">
@@ -820,7 +879,6 @@ export const App: React.FC = () => {
               <DeploymentCircleRenderer
                 scene={deploymentScene}
                 glyphPack={glyphPack}
-                decipherMode={decipherMode}
                 inkTheme={inkTheme}
                 selectedFileId={activeFile.id}
                 activeFileId={activeTrace?.file_id ?? null}
@@ -836,19 +894,16 @@ export const App: React.FC = () => {
               <SkimaCircleRenderer
                 scene={scene}
                 glyphPack={glyphPack}
-                decipherMode={decipherMode}
                 inkTheme={inkTheme}
                 selectedZoneId={selectedZoneId}
                 activeZoneId={activeTrace?.file_id === activeFile.id ? activeTrace.zone_id : null}
                 errorZoneIds={errorZoneIds}
                 svgRef={svgRef}
                 onSelectZone={(z) => {
-                  // Blur any previously focused toolbar button / input so pressing Enter immediately inserts a new line!
                   if (document.activeElement instanceof HTMLElement) {
                     document.activeElement.blur();
                   }
-                  setSelectedZoneId(z);
-                  setRightTab('inspector');
+                  handleSelectInspectorZone(z);
                 }}
                 onJumpClass={handleJumpClass}
               />
@@ -898,7 +953,52 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        <aside className="drawer">
+        <div
+          className="drawer-resizer"
+          role="separator"
+          aria-label="右パネルの幅"
+          aria-orientation="vertical"
+          aria-valuemin={320}
+          aria-valuemax={780}
+          aria-valuenow={drawerWidth}
+          aria-controls="editor-drawer"
+          tabIndex={0}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || drawerDrag.current) return;
+            e.preventDefault();
+            const width = e.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? drawerWidth;
+            drawerDrag.current = { pointerId: e.pointerId, x: e.clientX, width, latestWidth: drawerWidth };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const drag = drawerDrag.current;
+            if (drag?.pointerId !== e.pointerId) return;
+            drag.latestWidth = clampDrawerWidth(drag.width + drag.x - e.clientX);
+            setDrawerWidth(drag.latestWidth);
+          }}
+          onPointerUp={(e) => {
+            const drag = drawerDrag.current;
+            if (drag?.pointerId !== e.pointerId) return;
+            const width = clampDrawerWidth(drag.width + drag.x - e.clientX);
+            setDrawerWidth(width);
+            saveDrawerWidth(width);
+            drawerDrag.current = null;
+          }}
+          onLostPointerCapture={(e) => {
+            const drag = drawerDrag.current;
+            if (drag?.pointerId !== e.pointerId) return;
+            saveDrawerWidth(drag.latestWidth);
+            drawerDrag.current = null;
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const width = clampDrawerWidth(drawerWidth + (e.key === 'ArrowLeft' ? 16 : -16));
+            setDrawerWidth(width);
+            saveDrawerWidth(width);
+          }}
+        />
+        <aside className="drawer" id="editor-drawer" style={{ width: drawerWidth }}>
           <div className="drawer-tabs">
             <button
               type="button"
@@ -930,6 +1030,8 @@ export const App: React.FC = () => {
               selectedZoneId={selectedZoneId}
               autoFocusNonce={autoFocusNonce}
               glyphPack={glyphPack}
+              inkTheme={inkTheme}
+              diagnostics={diagnostics}
               onUpdateFile={handleUpdateActiveFile}
               onSelectZone={setSelectedZoneId}
               onRequestFocus={() => setAutoFocusNonce((n) => n + 1)}
@@ -977,7 +1079,7 @@ export const App: React.FC = () => {
                 </>
               ) : (
                 <div className="muted-note">
-                  右上の <strong>✦ プロジェクト実行</strong> を押すと、エントリクラス（<code>{project.entry_class}.magie</code>）から全クラス連携で実行され、各クラス平面を跨いで魔力フローが再生されます。
+                  右上の <strong>▶ 実行</strong> を押すと、エントリクラス（<code>{project.entry_class}.magie</code>）から全クラス連携で実行され、各クラス平面を跨いで魔力フローが再生されます。
                 </div>
               )}
             </div>
@@ -985,12 +1087,25 @@ export const App: React.FC = () => {
         </aside>
       </div>
 
-      {showGlyphStudio && (
-        <GlyphStudioModal
-          glyphPack={glyphPack}
-          onUpdatePack={setGlyphPack}
-          onResetPack={async () => setGlyphPack(await loadGlyphPack())}
-          onClose={() => setShowGlyphStudio(false)}
+      {showSettings && (
+        <SettingsModal
+          darkMode={inkTheme === 'dark'}
+          onToggleDarkMode={handleToggleDarkMode}
+          traceSpeedId={traceSpeedId}
+          traceSpeedPresets={TRACE_SPEED_PRESETS}
+          onChangeTraceSpeed={(nextId) => handleChangeTraceSpeed(nextId as TraceSpeedId)}
+          runnerKind={runnerKind}
+          clangHealthy={clangHealthy}
+          onChangeRunnerKind={(next) => {
+            setRunnerKind(next);
+            if (next === 'local_clang') {
+              void checkLocalClangHealth().then((h) => setClangHealthy(h.available));
+            }
+          }}
+          onRecheckClang={() => {
+            void checkLocalClangHealth().then((h) => setClangHealthy(h.available));
+          }}
+          onClose={() => setShowSettings(false)}
         />
       )}
     </div>

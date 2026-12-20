@@ -25,6 +25,7 @@ name = "magie-core"
 version = "0.2.0"
 dependencies = [
  "serde",
+ "wasm-bindgen",
 ]
 
 [[package]]

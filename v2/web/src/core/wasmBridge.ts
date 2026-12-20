@@ -2,9 +2,11 @@ import init, {
   build_class_scene_json,
   build_deployment_scene_json,
   check_project_json,
+  format_methods_buffer_json,
   generate_project_c_code,
   get_project_presets_json,
   interpret_project_json,
+  parse_methods_buffer_json,
   preview_line_tokens_json,
 } from '../wasm-pkg/magie_wasm';
 import type {
@@ -14,6 +16,8 @@ import type {
   ExecResult,
   GrimoireProject,
   LinePreview,
+  MethodDef,
+  MethodsBufferParseResult,
   ProjectPreset,
 } from './types';
 
@@ -30,8 +34,70 @@ export function getProjectPresets(): ProjectPreset[] {
   return JSON.parse(get_project_presets_json()) as ProjectPreset[];
 }
 
-export function buildClassScene(project: GrimoireProject, fileId: string): ClassScene {
-  return JSON.parse(build_class_scene_json(JSON.stringify(project), fileId)) as ClassScene;
+export function buildClassScene(
+  project: GrimoireProject,
+  fileId: string,
+  diagnostics: Diagnostic[] = [],
+): ClassScene {
+  const file = project.files.find((entry) => entry.id === fileId);
+  if (file?.methods_source != null && file.kind !== 'enum') {
+    // Give declaration errors that have no MethodDef a sector in the existing ring layout.
+    const lines = file.methods_source.split(/\r?\n/);
+    const orphanErrors = new Map<number, MethodDef>();
+    for (const { file_id, zone_id, line, message } of diagnostics) {
+      if (file_id !== fileId || !zone_id.startsWith('buffer:') || !line || orphanErrors.has(line)) continue;
+      orphanErrors.set(line, {
+        id: zone_id,
+        name: `L${line}`,
+        visibility: 'public',
+        return_type: 'void',
+        is_static: true,
+        params: [],
+        body: [],
+        source_start_line: line,
+        // The WASM layout uses usize::MAX to identify a declaration error.
+        parse_errors: [{ line, body_index: 0xffffffff, zone_id, text: lines[line - 1] ?? '', message }],
+      });
+    }
+    let hasRawBodyLines = false;
+    const methods = file.methods.map((method) => {
+      const bodyErrors = method.parse_errors?.filter((error) => error.body_index < method.body.length);
+      if (!bodyErrors?.length) return method;
+      hasRawBodyLines = true;
+      const body = [...method.body];
+      for (const error of bodyErrors) body[error.body_index] = error.text.trim();
+      return { ...method, body };
+    });
+    if (orphanErrors.size || hasRawBodyLines) {
+      const sceneMethods = [...methods, ...orphanErrors.values()].sort(
+        (a, b) => (a.source_start_line ?? 0) - (b.source_start_line ?? 0),
+      );
+      project = { ...project, files: project.files.map((entry) => entry === file ? { ...file, methods: sceneMethods } : entry) };
+    }
+  }
+  const scene = JSON.parse(build_class_scene_json(JSON.stringify(project), fileId)) as ClassScene;
+  if (file?.methods_source != null) {
+    const errors = new Map(file.methods.flatMap((method) => (method.parse_errors ?? []).map((error) => [error.zone_id, error] as const)));
+    for (const cmd of scene.commands) {
+      if (cmd.cmd !== 'arc_sector' || !cmd.is_error) continue;
+      const error = errors.get(cmd.zone_id);
+      if (error) {
+        cmd.source_line = error.line;
+        cmd.plain_text = error.text;
+      } else if (cmd.zone_id.startsWith('buffer:') && cmd.source_line) {
+        cmd.plain_text = file.methods_source.split(/\r?\n/)[cmd.source_line - 1] ?? '';
+      }
+    }
+  }
+  return scene;
+}
+
+export function parseMethodsBuffer(project: GrimoireProject, fileId: string, source: string): MethodsBufferParseResult {
+  return JSON.parse(parse_methods_buffer_json(JSON.stringify(project), fileId, source)) as MethodsBufferParseResult;
+}
+
+export function formatMethodsBuffer(project: GrimoireProject, fileId: string): string {
+  return format_methods_buffer_json(JSON.stringify(project), fileId);
 }
 
 export function buildDeploymentScene(project: GrimoireProject): DeploymentScene {

@@ -1,4 +1,5 @@
 export type Visibility = 'public' | 'private';
+export type PlaneKind = 'class' | 'interface' | 'enum';
 
 export interface ImportEntry {
   id: string;
@@ -43,6 +44,14 @@ export interface ConstructorDef {
   body: string[];
 }
 
+export interface MethodLineError {
+  line: number;
+  body_index: number;
+  zone_id: string;
+  text: string;
+  message: string;
+}
+
 export interface MethodDef {
   id: string;
   name: string;
@@ -50,13 +59,28 @@ export interface MethodDef {
   params: ParamDef[];
   visibility: Visibility;
   is_static: boolean;
+  receiver_name?: string | null;
+  annotations?: string[];
+  is_expr_body?: boolean;
+  return_types?: string[];
+  source_start_line?: number;
+  line_map?: number[];
+  parse_errors?: MethodLineError[];
   body: string[];
+}
+
+export interface MethodsBufferParseResult {
+  methods: MethodDef[];
+  errors: MethodLineError[];
 }
 
 export interface ClassFile {
   id: string;
   package: string;
   class_name: string;
+  kind?: PlaneKind;
+  enum_variants?: string[];
+  methods_source?: string | null;
   is_entry: boolean;
   summary: string;
   imports: ImportEntry[];
@@ -136,6 +160,7 @@ export type DrawCmd =
       summary: string;
       seed: number;
       has_invariants: boolean;
+      plane_kind?: PlaneKind;
     }
   | {
       cmd: 'hex_edge';
@@ -187,6 +212,8 @@ export type DrawCmd =
       font_size?: number;
       is_section_header?: boolean;
       draw_start_divider?: boolean;
+      is_error?: boolean;
+      source_line?: number | null;
     }
   | {
       cmd: 'delimiter_glyph';
@@ -267,6 +294,7 @@ export interface ClassScene {
   center_y: number;
   class_name: string;
   package: string;
+  plane_kind?: PlaneKind;
   commands: DrawCmd[];
   zones: ZoneHitbox[];
 }
@@ -276,6 +304,7 @@ export interface Diagnostic {
   zone_id: string;
   severity: string;
   message: string;
+  line?: number | null;
 }
 
 export interface TraceStep {
