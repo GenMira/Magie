@@ -35,8 +35,8 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
   return (
     <aside className="explorer-sidebar">
       <div className="sidebar-section-head">
-        <span>EXPLORER · 魔導書</span>
-        <button type="button" className="mini-btn" onClick={onCreateClass} title="新しいクラス平面 (.circle) を作成">
+        <span>EXPLORER · magie</span>
+        <button type="button" className="mini-btn" onClick={onCreateClass} title="新しいクラス平面 (.magie) を作成">
           + クラス
         </button>
       </div>
@@ -55,7 +55,7 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
                   onClick={() => onOpenFile(f.id)}
                 >
                   <span className="file-icon">{f.is_entry ? '▶' : '✦'}</span>
-                  <span className="file-name">{f.class_name}.circle</span>
+                  <span className="file-name">{f.class_name}.magie</span>
                   {!f.is_entry && project.files.length > 1 && (
                     <button
                       type="button"

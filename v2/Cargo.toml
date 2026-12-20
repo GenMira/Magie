@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/grimoire-core",
-    "crates/grimoire-wasm",
-    "crates/grimoire-runner",
+    "crates/magie-core",
+    "crates/magie-wasm",
+    "crates/magie-runner",
 ]

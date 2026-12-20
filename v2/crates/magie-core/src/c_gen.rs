@@ -178,6 +178,9 @@ pub fn generate_project_c(project: &GrimoireProject) -> String {
                 self_is_ptr: true,
             };
             for inv in &cf.invariants {
+                if inv.expr.trim().is_empty() {
+                    continue;
+                }
                 if let Ok(expr) = parse_expr_text(&inv.expr, &known_types) {
                     out.push_str(&format!(
                         "    assert(({}) && \"Invariant failed: {}\");\n",
@@ -300,25 +303,35 @@ pub fn generate_project_c(project: &GrimoireProject) -> String {
 
 fn topo_sort_classes<'a>(project: &'a GrimoireProject) -> Vec<&'a ClassFile> {
     let mut out = Vec::new();
+    let mut visiting = HashSet::new();
     let mut placed = HashSet::new();
     fn visit<'a>(
         cf: &'a ClassFile,
         project: &'a GrimoireProject,
+        visiting: &mut HashSet<String>,
         placed: &mut HashSet<String>,
         out: &mut Vec<&'a ClassFile>,
     ) {
-        if !placed.insert(cf.class_name.clone()) {
+        if placed.contains(&cf.class_name) || !visiting.insert(cf.class_name.clone()) {
             return;
         }
         if let Some(parent_name) = &cf.extends {
             if let Some(parent) = project.files.iter().find(|f| &f.class_name == parent_name) {
-                visit(parent, project, placed, out);
+                visit(parent, project, visiting, placed, out);
             }
         }
+        // Also ensure any class types used as member fields are typedef'd before this class!
+        for fld in &cf.fields {
+            if let Some(dep) = project.files.iter().find(|f| f.class_name == fld.ty) {
+                visit(dep, project, visiting, placed, out);
+            }
+        }
+        visiting.remove(&cf.class_name);
+        placed.insert(cf.class_name.clone());
         out.push(cf);
     }
     for cf in &project.files {
-        visit(cf, project, &mut placed, &mut out);
+        visit(cf, project, &mut visiting, &mut placed, &mut out);
     }
     out
 }
@@ -371,6 +384,12 @@ impl<'a> EmitEnv<'a> {
                 let obj_ty = self.infer_type(object)?;
                 let fields = resolve_all_fields(self.project, &obj_ty);
                 fields.into_iter().find(|f| f.name == *field).map(|f| f.ty)
+            }
+            Expr::MethodCall {
+                receiver, method, ..
+            } => {
+                let recv_ty = self.infer_type(receiver)?;
+                resolve_method_owner(self.project, &recv_ty, method).map(|(_, m)| m.return_type.clone())
             }
             _ => None,
         }
@@ -581,6 +600,19 @@ fn emit_expr(expr: &Expr, env: &EmitEnv<'_>) -> String {
             method,
             args,
         } => {
+            // Static class method call (e.g. `ErrorStatement.format()`)
+            if let Expr::Var(cls_name) = receiver.as_ref() {
+                if !env.locals.contains_key(cls_name) && !env.field_map.contains_key(cls_name) {
+                    if let Some((owner, mdef)) = resolve_method_owner(env.project, cls_name, method)
+                    {
+                        if mdef.is_static {
+                            let c_args: Vec<String> =
+                                args.iter().map(|a| emit_expr(a, env)).collect();
+                            return format!("{}_{}({})", owner.class_name, method, c_args.join(", "));
+                        }
+                    }
+                }
+            }
             let recv_ty = env
                 .infer_type(receiver)
                 .unwrap_or_else(|| env.current_class.class_name.clone());

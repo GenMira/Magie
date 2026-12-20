@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GlyphPack } from '../core/glyphPack';
 import type { ClassFile, GrimoireProject, Visibility } from '../core/types';
 import { previewLineTokens } from '../core/wasmBridge';
@@ -8,9 +8,11 @@ interface ZoneInspectorProps {
   project: GrimoireProject;
   activeFile: ClassFile;
   selectedZoneId: string | null;
+  autoFocusNonce: number;
   glyphPack: GlyphPack;
   onUpdateFile: (updater: (file: ClassFile) => ClassFile) => void;
   onSelectZone: (zoneId: string) => void;
+  onRequestFocus: () => void;
   onJumpClass: (className: string) => void;
 }
 
@@ -48,12 +50,27 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
   project,
   activeFile,
   selectedZoneId,
+  autoFocusNonce,
   glyphPack,
   onUpdateFile,
   onSelectZone,
+  onRequestFocus,
   onJumpClass,
 }) => {
   const [section, setSection] = useState<'core' | 'fields' | 'hex' | 'ctor' | 'methods'>('core');
+  const selectedInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (autoFocusNonce === 0) return;
+    const t = window.setTimeout(() => {
+      if (selectedInputRef.current) {
+        selectedInputRef.current.focus();
+        selectedInputRef.current.select();
+        selectedInputRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }, 20);
+    return () => window.clearTimeout(t);
+  }, [autoFocusNonce, selectedZoneId]);
 
   // Auto-select section matching clicked zone on the magic circle
   const activeSection = useMemo(() => {
@@ -163,9 +180,10 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
             <div className="muted-note">不変条件はありません（`+ 不変条件` で契約を追加できます）。</div>
           )}
           {activeFile.invariants.map((inv, idx) => (
-            <div key={inv.id} className="item-box">
+            <div key={inv.id} className={`item-box ${selectedZoneId === inv.id ? 'sel' : ''}`}>
               <div className="item-row">
                 <input
+                  ref={selectedZoneId === inv.id ? selectedInputRef : undefined}
                   className="text-in mono"
                   value={inv.expr}
                   placeholder="例: grade >= 1 && grade <= 4"
@@ -270,6 +288,7 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                   }
                 />
                 <input
+                  ref={selectedZoneId === fld.id ? selectedInputRef : undefined}
                   className="text-in mono"
                   value={fld.name}
                   placeholder="変数名"
@@ -405,6 +424,11 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                     }
                   />
                   <input
+                    ref={
+                      selectedZoneId === st.id && mi === st.members.length - 1
+                        ? selectedInputRef
+                        : undefined
+                    }
                     className="text-in mono"
                     value={m.name}
                     onChange={(e) =>
@@ -519,6 +543,7 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
             return (
               <div key={imp.id} className="item-row">
                 <input
+                  ref={selectedZoneId === imp.id ? selectedInputRef : undefined}
                   className="text-in mono"
                   value={imp.target}
                   onChange={(e) => {
@@ -682,59 +707,71 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                   + 行追加
                 </button>
               </div>
-              {activeFile.constructor.body.map((line, li) => (
-                <div key={li} className="item-box">
-                  <div className="item-row">
-                    <span className="ln-chip">L{li + 1}</span>
-                    <input
-                      className="text-in mono"
-                      value={line}
-                      onChange={(e) =>
-                        onUpdateFile((f) => ({
-                          ...f,
-                          constructor: f.constructor
-                            ? {
-                                ...f.constructor,
-                                body: f.constructor.body.map((x, i) =>
-                                  i === li ? e.target.value : x,
-                                ),
-                              }
-                            : null,
-                        }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          onUpdateFile((f) => {
-                            if (!f.constructor) return f;
-                            const next = [...f.constructor.body];
-                            next.splice(li + 1, 0, '');
-                            return { ...f, constructor: { ...f.constructor, body: next } };
-                          });
+              {activeFile.constructor.body.map((line, li) => {
+                const ctorLineZone = `${activeFile.constructor!.id}:L${li + 1}`;
+                const isSelLine = selectedZoneId === ctorLineZone;
+                return (
+                  <div
+                    key={li}
+                    className={`item-box ${isSelLine ? 'sel-line' : ''}`}
+                    onClick={() => onSelectZone(ctorLineZone)}
+                  >
+                    <div className="item-row">
+                      <span className="ln-chip">L{li + 1}</span>
+                      <input
+                        ref={isSelLine ? selectedInputRef : undefined}
+                        className="text-in mono"
+                        value={line}
+                        onChange={(e) =>
+                          onUpdateFile((f) => ({
+                            ...f,
+                            constructor: f.constructor
+                              ? {
+                                  ...f.constructor,
+                                  body: f.constructor.body.map((x, i) =>
+                                    i === li ? e.target.value : x,
+                                  ),
+                                }
+                              : null,
+                          }))
                         }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn-del"
-                      onClick={() =>
-                        onUpdateFile((f) => ({
-                          ...f,
-                          constructor: f.constructor
-                            ? {
-                                ...f.constructor,
-                                body: f.constructor.body.filter((_, i) => i !== li),
-                              }
-                            : null,
-                        }))
-                      }
-                    >
-                      ×
-                    </button>
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const insertAt = e.shiftKey ? li : li + 1;
+                            onUpdateFile((f) => {
+                              if (!f.constructor) return f;
+                              const next = [...f.constructor.body];
+                              next.splice(insertAt, 0, '');
+                              return { ...f, constructor: { ...f.constructor, body: next } };
+                            });
+                            onSelectZone(`${activeFile.constructor!.id}:L${insertAt + 1}`);
+                            onRequestFocus();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-del"
+                        onClick={() =>
+                          onUpdateFile((f) => ({
+                            ...f,
+                            constructor: f.constructor
+                              ? {
+                                  ...f.constructor,
+                                  body: f.constructor.body.filter((_, i) => i !== li),
+                                }
+                              : null,
+                          }))
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <MiniRunePreview project={project} line={line} glyphPack={glyphPack} />
                   </div>
-                  <MiniRunePreview project={project} line={line} glyphPack={glyphPack} />
-                </div>
-              ))}
+                );
+              })}
             </>
           )}
         </div>
@@ -793,6 +830,7 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                     }
                   />
                   <input
+                    ref={selectedZoneId === m.id ? selectedInputRef : undefined}
                     className="text-in mono"
                     value={m.name}
                     title="メソッド名"
@@ -846,6 +884,7 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                       <div className="item-row">
                         <span className="ln-chip">L{li + 1}</span>
                         <input
+                          ref={selectedZoneId === lineZone ? selectedInputRef : undefined}
                           className="text-in mono"
                           value={line}
                           onChange={(e) =>
@@ -866,15 +905,18 @@ export const ZoneInspector: React.FC<ZoneInspectorProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
+                              const insertAt = e.shiftKey ? li : li + 1;
                               onUpdateFile((f) => ({
                                 ...f,
                                 methods: f.methods.map((x, i) => {
                                   if (i !== mi) return x;
                                   const next = [...x.body];
-                                  next.splice(li + 1, 0, '');
+                                  next.splice(insertAt, 0, '');
                                   return { ...x, body: next };
                                 }),
                               }));
+                              onSelectZone(`${m.id}:L${insertAt + 1}`);
+                              onRequestFocus();
                             }
                           }}
                         />

@@ -22,9 +22,9 @@ struct RunResponse {
 
 fn main() {
     let addr =
-        std::env::var("GRIMOIRE_RUNNER_ADDR").unwrap_or_else(|_| "127.0.0.1:3842".to_string());
-    let listener = TcpListener::bind(&addr).expect("Failed to bind grimoire-runner address");
-    println!("✦ grimoire-runner (v2 C99 bridge) listening on http://{}", addr);
+        std::env::var("MAGIE_RUNNER_ADDR").unwrap_or_else(|_| "127.0.0.1:3842".to_string());
+    let listener = TcpListener::bind(&addr).expect("Failed to bind magie-runner address");
+    println!("✦ magie-runner (C99 bridge) listening on http://{}", addr);
 
     for stream in listener.incoming() {
         if let Ok(stream) = stream {
@@ -129,10 +129,10 @@ fn compile_and_run(c_code: &str) -> RunResponse {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("grimoire_v2_run_{}_{}", std::process::id(), nonce));
+    let dir = std::env::temp_dir().join(format!("magie_run_{}_{}", std::process::id(), nonce));
     let _ = std::fs::create_dir_all(&dir);
-    let src = dir.join("grimoire.c");
-    let bin = dir.join("grimoire_bin");
+    let src = dir.join("magie.c");
+    let bin = dir.join("magie_bin");
     let _ = std::fs::write(&src, c_code);
 
     let t0 = Instant::now();

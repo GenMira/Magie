@@ -49,6 +49,14 @@ pub enum RingStyle {
     HatchedScale,
 }
 
+fn default_text_t_start() -> f64 {
+    0.16
+}
+
+fn default_text_t_end() -> f64 {
+    0.84
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum DrawCmd {
@@ -73,11 +81,14 @@ pub enum DrawCmd {
         cy: f64,
         r: f64,
         class_name: String,
+        name_tokens: Vec<GlyphToken>,
         summary: String,
         seed: u32,
         has_invariants: bool,
     },
     /// Straight ribbon edge of the circumscribed/inscribed Hexagram (package / import / extends)
+    /// Carries exact mitered outer/inner triangle vertex coordinates so corners meet cleanly at
+    /// `r_outer_in` and inner edges sit strictly tangent to `r_core`!
     HexEdge {
         id: String,
         zone_id: String,
@@ -85,12 +96,25 @@ pub enum DrawCmd {
         y1: f64,
         x2: f64,
         y2: f64,
+        outer_x1: f64,
+        outer_y1: f64,
+        outer_x2: f64,
+        outer_y2: f64,
+        inner_x1: f64,
+        inner_y1: f64,
+        inner_x2: f64,
+        inner_y2: f64,
         ribbon_half_width: f64,
         is_thick_ribbon: bool,
         tokens: Vec<GlyphToken>,
         plain_text: String,
         #[serde(default)]
         jump_class: Option<String>,
+        /// Obstacle-free sub-interval [t_start, t_end] along (x1,y1)->(x2,y2) where runes are inscribed
+        #[serde(default = "default_text_t_start")]
+        text_t_start: f64,
+        #[serde(default = "default_text_t_end")]
+        text_t_end: f64,
     },
     /// Small solid/ring dot at hexagram vertices or intersections
     DotNode {
@@ -103,7 +127,7 @@ pub enum DrawCmd {
         #[serde(default)]
         label: String,
     },
-    /// Clickable ruled arc sector (used on Intermediate Ring for fields & Outermost Ring for methods)
+    /// Clickable arc segment (continuously packed along Outermost Ring, Sub-ring, or Constructor tracks)
     ArcSector {
         id: String,
         zone_id: String,
@@ -116,6 +140,36 @@ pub enum DrawCmd {
         tokens: Vec<GlyphToken>,
         plain_text: String,
         badge: String,
+        #[serde(default)]
+        font_size: f64,
+        #[serde(default)]
+        is_section_header: bool,
+        #[serde(default)]
+        draw_start_divider: bool,
+    },
+    /// Swappable arcane delimiter glyph (major section seal `sep.section` or statement/field dot `sep.stmt`)
+    DelimiterGlyph {
+        id: String,
+        zone_id: String,
+        cx: f64,
+        cy: f64,
+        r_inner: f64,
+        r_outer: f64,
+        angle: f64,
+        glyph_key: String,
+        is_major: bool,
+        size: f64,
+    },
+    /// Subtle astronomical/geometric filler along the unused tail arc when a ring is < 360°
+    TailArc {
+        id: String,
+        zone_id: String,
+        cx: f64,
+        cy: f64,
+        r_inner: f64,
+        r_outer: f64,
+        start_angle: f64,
+        end_angle: f64,
     },
     /// Moon medallion sitting on the Intermediate Ring ("副円の月") representing a nested struct
     MoonStruct {
@@ -136,6 +190,7 @@ pub enum DrawCmd {
         cx: f64,
         cy: f64,
         r: f64,
+        seal_tokens: Vec<GlyphToken>,
         header_tokens: Vec<GlyphToken>,
         line_arcs: Vec<(String, Vec<GlyphToken>, String)>,
         plain_sig: String,

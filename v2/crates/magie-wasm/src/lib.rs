@@ -1,11 +1,12 @@
-use grimoire_core::c_gen::{collect_all_types, generate_project_c};
-use grimoire_core::check::check_project;
-use grimoire_core::interp::interpret_project;
-use grimoire_core::ir::GrimoireProject;
-use grimoire_core::layout::build_class_scene;
-use grimoire_core::parser::parse_stmt_line;
-use grimoire_core::presets::builtin_project_presets;
-use grimoire_core::rune::{encode_stmt, encode_word, GlyphToken};
+use magie_core::c_gen::{collect_all_types, generate_project_c};
+use magie_core::check::check_project;
+use magie_core::deploy::build_deployment_scene;
+use magie_core::interp::interpret_project;
+use magie_core::ir::GrimoireProject;
+use magie_core::layout::build_class_scene;
+use magie_core::parser::parse_stmt_line;
+use magie_core::presets::builtin_project_presets;
+use magie_core::rune::{encode_stmt, encode_word, GlyphToken};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -30,6 +31,13 @@ pub fn get_project_presets_json() -> String {
 pub fn build_class_scene_json(project_json: &str, file_id: &str) -> Result<String, JsValue> {
     let proj = parse_project(project_json)?;
     let scene = build_class_scene(&proj, file_id);
+    serde_json::to_string(&scene).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn build_deployment_scene_json(project_json: &str) -> Result<String, JsValue> {
+    let proj = parse_project(project_json)?;
+    let scene = build_deployment_scene(&proj);
     serde_json::to_string(&scene).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 

@@ -132,6 +132,7 @@ export type DrawCmd =
       cy: number;
       r: number;
       class_name: string;
+      name_tokens: GlyphToken[];
       summary: string;
       seed: number;
       has_invariants: boolean;
@@ -144,11 +145,21 @@ export type DrawCmd =
       y1: number;
       x2: number;
       y2: number;
+      outer_x1: number;
+      outer_y1: number;
+      outer_x2: number;
+      outer_y2: number;
+      inner_x1: number;
+      inner_y1: number;
+      inner_x2: number;
+      inner_y2: number;
       ribbon_half_width: number;
       is_thick_ribbon: boolean;
       tokens: GlyphToken[];
       plain_text: string;
       jump_class?: string | null;
+      text_t_start?: number;
+      text_t_end?: number;
     }
   | {
       cmd: 'dot_node';
@@ -173,6 +184,33 @@ export type DrawCmd =
       tokens: GlyphToken[];
       plain_text: string;
       badge: string;
+      font_size?: number;
+      is_section_header?: boolean;
+      draw_start_divider?: boolean;
+    }
+  | {
+      cmd: 'delimiter_glyph';
+      id: string;
+      zone_id: string;
+      cx: number;
+      cy: number;
+      r_inner: number;
+      r_outer: number;
+      angle: number;
+      glyph_key: string;
+      is_major: boolean;
+      size: number;
+    }
+  | {
+      cmd: 'tail_arc';
+      id: string;
+      zone_id: string;
+      cx: number;
+      cy: number;
+      r_inner: number;
+      r_outer: number;
+      start_angle: number;
+      end_angle: number;
     }
   | {
       cmd: 'moon_struct';
@@ -193,6 +231,7 @@ export type DrawCmd =
       cx: number;
       cy: number;
       r: number;
+      seal_tokens: GlyphToken[];
       header_tokens: GlyphToken[];
       line_arcs: Array<[string, GlyphToken[], string]>;
       plain_sig: string;
@@ -260,4 +299,91 @@ export interface LinePreview {
   ok: boolean;
   tokens: GlyphToken[];
   error: string | null;
+}
+
+export interface DeployClassNode {
+  file_id: string;
+  class_name: string;
+  package: string;
+  is_entry: boolean;
+  depth: number;
+  cx: number;
+  cy: number;
+  radius: number;
+  scale: number;
+  angle: number;
+  scene: ClassScene;
+}
+
+export interface DeployAuxOrb {
+  id: string;
+  label: string;
+  tokens: GlyphToken[];
+  cx: number;
+  cy: number;
+  r: number;
+  filled: boolean;
+}
+
+export interface DeployPolygonEdge {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  is_star_backbone: boolean;
+  is_thick: boolean;
+}
+
+export interface DeployLink {
+  id: string;
+  from_file_id: string;
+  to_file_id: string;
+  kind: 'extends' | 'uses' | string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  ctrl_x: number;
+  ctrl_y: number;
+  tokens: GlyphToken[];
+  plain_label: string;
+}
+
+export interface DeployOrbitRing {
+  id: string;
+  r: number;
+  stroke_width: number;
+  dashed: boolean;
+  opacity: number;
+}
+
+export interface DeployCrownArc {
+  id: string;
+  cx: number;
+  cy: number;
+  orbit_r: number;
+  outer_r: number;
+  anchor_r: number;
+  start_angle: number;
+  end_angle: number;
+}
+
+export interface DeploymentScene {
+  width: number;
+  height: number;
+  center_x: number;
+  center_y: number;
+  project_name: string;
+  grand_r_inner: number;
+  grand_r_outer: number;
+  grand_banner_tokens: GlyphToken[];
+  grand_banner_plain: string;
+  grand_rim_angles: number[];
+  orbit_rings: DeployOrbitRing[];
+  crown_arcs: DeployCrownArc[];
+  polygon_edges: DeployPolygonEdge[];
+  links: DeployLink[];
+  nodes: DeployClassNode[];
+  aux_orbs: DeployAuxOrb[];
 }

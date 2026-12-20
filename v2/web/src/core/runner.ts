@@ -49,7 +49,7 @@ export async function runGrimoireProject(
       trace: [],
       invariant_violation: null,
       error:
-        'v2ローカル実行サーバー (grimoire-runner:3842) に接続できません。WASM内蔵モードへ切り替えるか `cargo run -p grimoire-runner` を起動してください。',
+        'magie ローカル実行サーバー (magie-runner:3842) に接続できません。WASM内蔵モードへ切り替えるか `cargo run -p magie-runner` を起動してください。',
       backend: 'Local Clang (offline)',
     };
   }

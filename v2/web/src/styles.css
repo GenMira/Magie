@@ -864,3 +864,19 @@ button {
     transform: rotate(360deg);
   }
 }
+
+/* Pinned Spell Deployment ("術式展開") overview tab */
+.editor-tab.deploy-tab {
+  border-right: 1px solid var(--border-bright);
+  background: rgba(124, 232, 255, 0.06);
+}
+
+.editor-tab.deploy-tab .tab-sigil {
+  color: var(--gold);
+}
+
+.editor-tab.deploy-tab.active {
+  background: rgba(255, 228, 148, 0.14);
+  border-top: 2px solid var(--gold);
+  color: #fff6dc;
+}

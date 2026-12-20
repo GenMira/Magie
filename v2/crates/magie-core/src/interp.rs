@@ -114,6 +114,13 @@ impl<'a> Runtime<'a> {
     }
 
     fn default_value(&mut self, ty: &str, current_cf: &'a ClassFile) -> Value {
+        self.default_value_depth(ty, current_cf, 0)
+    }
+
+    fn default_value_depth(&mut self, ty: &str, current_cf: &'a ClassFile, depth: usize) -> Value {
+        if depth > 6 {
+            return Value::Int(0);
+        }
         match ty {
             "int" => Value::Int(0),
             "double" | "float" => Value::Double(0.0),
@@ -133,12 +140,25 @@ impl<'a> Runtime<'a> {
                                 })
                                 .unwrap_or(Value::Int(0))
                         } else {
-                            self.default_value(&m.ty, current_cf)
+                            self.default_value_depth(&m.ty, current_cf, depth + 1)
                         };
                         fields.insert(m.name.clone(), v);
                     }
                     return Value::Object {
                         class_name: st.name.clone(),
+                        fields,
+                    };
+                }
+                // Another ClassFile used as a member field type (e.g. `Position player;`)
+                if let Some(target_cf) = self.find_class(ty) {
+                    let all_f = resolve_all_fields(self.project, ty);
+                    let mut fields = HashMap::new();
+                    for f in &all_f {
+                        let v = self.default_value_depth(&f.ty, target_cf, depth + 1);
+                        fields.insert(f.name.clone(), v);
+                    }
+                    return Value::Object {
+                        class_name: ty.to_string(),
                         fields,
                     };
                 }
@@ -159,6 +179,9 @@ impl<'a> Runtime<'a> {
                 break;
             };
             for inv in &cf.invariants {
+                if inv.expr.trim().is_empty() {
+                    continue;
+                }
                 self.tick(&cf.id, &inv.id, format!("check invariant: {}", inv.expr))?;
                 let expr = parse_expr_text(&inv.expr, &self.known_types)?;
                 let mut locals = HashMap::new();
@@ -532,6 +555,47 @@ impl<'a> Runtime<'a> {
                             },
                         );
                         return Ok(ret);
+                    }
+                    // Field on `this` called directly (e.g. `player.equals(minotaur)`)
+                    if let Some(sf) = self_fields.as_deref_mut() {
+                        if let Some(Value::Object { class_name, fields }) = sf.get(recv_name).cloned() {
+                            let (ret, updated) = self.call_method(&class_name, method, fields, evals)?;
+                            sf.insert(
+                                recv_name.clone(),
+                                Value::Object {
+                                    class_name,
+                                    fields: updated,
+                                },
+                            );
+                            return Ok(ret);
+                        }
+                    }
+                    // Static method call on a class name (e.g. `ErrorStatement.format()`)
+                    if let Some((_, mdef)) = resolve_method_owner(self.project, recv_name, method) {
+                        if mdef.is_static {
+                            let (ret, _) =
+                                self.call_method(recv_name, method, HashMap::new(), evals)?;
+                            return Ok(ret);
+                        }
+                    }
+                }
+                // `this.field.method(...)` write-back support
+                if let Expr::FieldAccess { object, field } = receiver.as_ref() {
+                    if matches!(object.as_ref(), Expr::Var(n) if n == "this" || n == "self") {
+                        if let Some(sf) = self_fields.as_deref_mut() {
+                            if let Some(Value::Object { class_name, fields }) = sf.get(field).cloned() {
+                                let (ret, updated) =
+                                    self.call_method(&class_name, method, fields, evals)?;
+                                sf.insert(
+                                    field.clone(),
+                                    Value::Object {
+                                        class_name,
+                                        fields: updated,
+                                    },
+                                );
+                                return Ok(ret);
+                            }
+                        }
                     }
                 }
                 let obj = self.eval_expr(receiver, cf, self_fields, locals)?;

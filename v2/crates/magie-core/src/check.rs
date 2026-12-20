@@ -21,6 +21,9 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
     for cf in &project.files {
         // Check imports
         for imp in &cf.imports {
+            if imp.target.trim().is_empty() {
+                continue;
+            }
             if !imp.is_stdlib {
                 let short = imp.target.rsplit('.').next().unwrap_or(&imp.target);
                 if !class_names.contains(short) {
@@ -46,6 +49,9 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
         }
         // Check invariants
         for inv in &cf.invariants {
+            if inv.expr.trim().is_empty() {
+                continue;
+            }
             if let Err(e) = parse_expr_text(&inv.expr, &known_types) {
                 diags.push(Diagnostic {
                     file_id: cf.id.clone(),
