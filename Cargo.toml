@@ -1,7 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/magic-core",
-    "crates/magic-wasm",
-    "crates/magic-runner",
+    "crates/magie-core",
+    "crates/magie-cli",
+    "crates/magie-wasm",
+    "crates/magie-runner",
 ]

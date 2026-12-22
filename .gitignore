@@ -1,10 +1,10 @@
-# Rust / Cargo / wasm-pack (root & v2/ etc.)
+# Rust / Cargo / wasm-pack (root & archived/ etc.)
 target/
 **/*.rs.bk
 pkg/
 **/src/wasm-pkg/
 
-# Node / TypeScript / Vite (web/ & v2/web/ etc.)
+# Node / TypeScript / Vite (web/ & archived/ etc.)
 node_modules/
 dist/
 dist-ssr/

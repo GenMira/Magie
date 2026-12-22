@@ -33,8 +33,6 @@ jobs:
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: v2 -> target
 
       - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
@@ -44,13 +42,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: v2/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Build magie-wasm package
-        run: wasm-pack build v2/crates/magie-wasm --target web --out-dir ../../web/src/wasm-pkg --no-opt
+        run: wasm-pack build crates/magie-wasm --target web --out-dir ../../web/src/wasm-pkg --no-opt
 
       - name: Install web dependencies
-        run: npm --prefix v2/web ci
+        run: npm --prefix web ci
 
       - name: Build static Web IDE for GitHub Pages
         env:
@@ -61,13 +59,13 @@ jobs:
           else
             export VITE_BASE_PATH="${PAGES_BASE_PATH%/}/"
           fi
-          npm --prefix v2/web run build
-          touch v2/web/dist/.nojekyll
+          npm --prefix web run build
+          touch web/dist/.nojekyll
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: v2/web/dist
+          path: web/dist
 
   deploy:
     environment:

@@ -5,7 +5,7 @@ import {
   saveGlyphOverride,
   type GlyphPack,
 } from '../core/glyphPack';
-import { GlyphIcon } from '../renderer/SvgMagicRenderer';
+import { GlyphIcon } from '../renderer/SkimaCircleRenderer';
 
 interface GlyphStudioModalProps {
   glyphPack: GlyphPack;
@@ -23,14 +23,14 @@ export const GlyphStudioModal: React.FC<GlyphStudioModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<TabKey>('operators');
-  const [status, setStatus] = useState<string>('');
+  const [status, setStatus] = useState('');
 
   const filtered = useMemo(() => {
     return Object.entries(glyphPack.glyphs).filter(([key]) => {
       if (tab === 'operators') return key.startsWith('op.') || key.startsWith('sym.');
       if (tab === 'runes') return key.startsWith('rune.');
       if (tab === 'digits') return key.startsWith('digit.');
-      return key.startsWith('kw.') || key.startsWith('type.') || key.startsWith('ornament.');
+      return key.startsWith('kw.') || key.startsWith('type.');
     });
   }, [glyphPack, tab]);
 
@@ -49,31 +49,9 @@ export const GlyphStudioModal: React.FC<GlyphStudioModalProps> = ({
     saveGlyphOverride(key, patch);
     onUpdatePack({
       ...glyphPack,
-      glyphs: {
-        ...glyphPack.glyphs,
-        [key]: { ...glyphPack.glyphs[key], ...patch },
-      },
+      glyphs: { ...glyphPack.glyphs, [key]: { ...glyphPack.glyphs[key], ...patch } },
     });
-    setStatus(`✦ ${key} を ${file.name} に差し替えました（即座に魔法陣へ反映済み）`);
-  };
-
-  const handleExportJson = () => {
-    const clean: GlyphPack = {
-      ...glyphPack,
-      glyphs: Object.fromEntries(
-        Object.entries(glyphPack.glyphs).map(([k, v]) => {
-          const { svgInner: _omit, ...rest } = v;
-          return [k, rest];
-        }),
-      ),
-    };
-    const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'glyph-pack.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    setStatus(`✦ ${key} を ${file.name} に差し替えました`);
   };
 
   return (
@@ -83,31 +61,28 @@ export const GlyphStudioModal: React.FC<GlyphStudioModalProps> = ({
           <div>
             <h2>グリフ辞典 ＆ SVG差し替えスタジオ</h2>
             <p className="modal-sub">
-              対応定義ファイル: <code>web/public/glyphs/glyph-pack.json</code>（各カードに <code>.svg</code> を選択/ドロップで即差し替え）
+              定義ファイル: <code>web/public/glyphs/glyph-pack.json</code>
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
           </button>
         </div>
-
         <div className="modal-tabs">
           <button type="button" className={tab === 'operators' ? 'active' : ''} onClick={() => setTab('operators')}>
             演算子シンボル
           </button>
           <button type="button" className={tab === 'runes' ? 'active' : ''} onClick={() => setTab('runes')}>
-            ルーン26文字 (A–Z)
+            ルーン26文字
           </button>
           <button type="button" className={tab === 'digits' ? 'active' : ''} onClick={() => setTab('digits')}>
             数字 (0–9)
           </button>
           <button type="button" className={tab === 'keywords' ? 'active' : ''} onClick={() => setTab('keywords')}>
-            制御・型・装飾クレスト
+            制御・型
           </button>
         </div>
-
         {status && <div className="glyph-status">{status}</div>}
-
         <div className="glyph-grid">
           {filtered.map(([key, entry]) => (
             <div
@@ -145,7 +120,6 @@ export const GlyphStudioModal: React.FC<GlyphStudioModalProps> = ({
             </div>
           ))}
         </div>
-
         <div className="modal-footer">
           <button
             type="button"
@@ -153,13 +127,13 @@ export const GlyphStudioModal: React.FC<GlyphStudioModalProps> = ({
             onClick={() => {
               clearGlyphOverrides();
               onResetPack();
-              setStatus('デフォルトのグリフパックに戻しました');
+              setStatus('デフォルトへ戻しました');
             }}
           >
             デフォルトへ戻す
           </button>
-          <button type="button" className="btn-primary" onClick={handleExportJson}>
-            ↓ glyph-pack.json を書き出し
+          <button type="button" className="btn-primary" onClick={onClose}>
+            閉じる
           </button>
         </div>
       </div>

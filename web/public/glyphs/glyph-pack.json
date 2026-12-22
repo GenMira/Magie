@@ -45,6 +45,22 @@
 
     "sym.underscore": { "plain": "_", "name": "Connector Diamond", "viewBox": "0 0 24 24", "path": "M12 14L15 17L12 20L9 17Z", "scale": 0.85 },
 
+    "punct.dot": { "plain": ".", "name": "星点 (.)", "viewBox": "0 0 24 24", "path": "M12 10L14 12L12 14L10 12Z", "scale": 0.78 },
+    "punct.comma": { "plain": ",", "name": "句点楔 (,)", "viewBox": "0 0 24 24", "path": "M12 11L14 13L11 19", "scale": 0.82 },
+    "punct.semi": { "plain": ";", "name": "終止双星 (;)", "viewBox": "0 0 24 24", "path": "M12 7L14 9L12 11L10 9Z M12 14L14 16L11 20", "scale": 0.85 },
+    "punct.colon": { "plain": ":", "name": "対星 (:)", "viewBox": "0 0 24 24", "path": "M12 7L14 9L12 11L10 9Z M12 14L14 16L12 18L10 16Z", "scale": 0.85 },
+    "punct.lparen": { "plain": "(", "name": "左結界弧 (()", "viewBox": "0 0 24 24", "path": "M15 4Q8 12 15 20", "scale": 0.92 },
+    "punct.rparen": { "plain": ")", "name": "右結界弧 ())", "viewBox": "0 0 24 24", "path": "M9 4Q16 12 9 20", "scale": 0.92 },
+    "punct.lt": { "plain": "<", "name": "左楔 (<)", "viewBox": "0 0 24 24", "path": "M16 5L8 12L16 19", "scale": 0.9 },
+    "punct.gt": { "plain": ">", "name": "右楔 (>)", "viewBox": "0 0 24 24", "path": "M8 5L16 12L8 19", "scale": 0.9 },
+    "punct.quote": { "plain": "\"", "name": "詠唱符 (\")", "viewBox": "0 0 24 24", "path": "M9 6L7 12 M15 6L13 12", "scale": 0.85 },
+    "punct.hash": { "plain": "#", "name": "格子印 (#)", "viewBox": "0 0 24 24", "path": "M9 4L7 20 M17 4L15 20 M4 9H20 M4 15H20", "scale": 0.9 },
+    "punct.slash": { "plain": "/", "name": "斜線 (/)", "viewBox": "0 0 24 24", "path": "M17 4L7 20", "scale": 0.9 },
+    "punct.dash": { "plain": "-", "name": "繋線 (-)", "viewBox": "0 0 24 24", "path": "M6 12H18", "scale": 0.85 },
+
+    "sep.section": { "plain": "❖", "name": "大区切り紋章 (Section Seal)", "viewBox": "0 0 32 32", "path": "M16 2L20 12L30 16L20 20L16 30L12 20L2 16L12 12Z M16 9L23 16L16 23L9 16Z M4 5V27 M28 5V27", "scale": 1.35 },
+    "sep.stmt": { "plain": "◈", "name": "小区切り星点 (Statement Dot)", "viewBox": "0 0 24 24", "path": "M12 4L18 12L12 20L6 12Z M12 10A2 2 0 1 0 12 14A2 2 0 1 0 12 10", "scale": 1.05 },
+
     "op.add": { "plain": "+", "name": "結合十字星 (Add)", "svgFile": "/glyphs/svg/op-add.svg", "viewBox": "0 0 32 32", "path": "M16 3V29 M3 16H29 M16 9L23 16L16 23L9 16Z", "scale": 1.65 },
     "op.sub": { "plain": "-", "name": "分離横楔 (Sub)", "svgFile": "/glyphs/svg/op-sub.svg", "viewBox": "0 0 32 32", "path": "M4 16H28 M11 11L6 16L11 21 M21 11L26 16L21 21", "scale": 1.65 },
     "op.mul": { "plain": "*", "name": "増幅星芒 (Mul)", "svgFile": "/glyphs/svg/op-mul.svg", "viewBox": "0 0 32 32", "path": "M16 3L20 12L29 16L20 20L16 29L12 20L3 16L12 12Z M8 8L24 24 M24 8L8 24", "scale": 1.75 },

@@ -1,76 +1,59 @@
-import type { ExecResult, Program } from './types';
-import { generateCCode, interpretProgram } from './wasmBridge';
+import { ui } from '../i18n';
+import type { ExecResult, GrimoireProject } from './types';
+import { generateProjectCCode, interpretProject } from './wasmBridge';
 
 export type RunnerKind = 'wasm_interp' | 'local_clang';
 
-export interface MagicRunner {
-  readonly kind: RunnerKind;
-  readonly label: string;
-  run(program: Program): Promise<ExecResult>;
+export const V2_RUNNER_URL = 'http://127.0.0.1:3842';
+
+export async function checkLocalClangHealth(): Promise<{ available: boolean; compiler?: string }> {
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    return { available: false };
+  }
+  try {
+    const r = await fetch(`${V2_RUNNER_URL}/api/health`);
+    if (!r.ok) return { available: false };
+    const d = await r.json();
+    return { available: Boolean(d.ok), compiler: d.compiler };
+  } catch {
+    return { available: false };
+  }
 }
 
-export const LOCAL_RUNNER_URL = 'http://127.0.0.1:3841';
-
-export class WasmInterpRunner implements MagicRunner {
-  readonly kind = 'wasm_interp' as const;
-  readonly label = 'WASM 内蔵インタプリタ（魔力フロー可視化）';
-
-  async run(program: Program): Promise<ExecResult> {
-    const t0 = performance.now();
-    const res = interpretProgram(program, 50000);
+export async function runGrimoireProject(
+  project: GrimoireProject,
+  kind: RunnerKind,
+): Promise<ExecResult> {
+  if (kind === 'wasm_interp') {
+    return interpretProject(project, 50000);
+  }
+  const cCode = generateProjectCCode(project);
+  const traceRes = interpretProject(project, 50000);
+  try {
+    const r = await fetch(`${V2_RUNNER_URL}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ c_code: cCode }),
+    });
+    const data = await r.json();
     return {
-      ...res,
-      backend: 'Rust WASM Interpreter',
-      timing_ms: Math.round((performance.now() - t0) * 10) / 10,
+      stdout: data.stdout || '',
+      exit_code: data.exit_code ?? (data.ok ? 0 : 1),
+      mana_used: traceRes.mana_used,
+      trace: traceRes.trace,
+      invariant_violation: data.ok ? null : data.stderr?.includes('Assertion failed') ? data.stderr : null,
+      error: data.ok ? null : data.stderr || ui.runner.nativeFailure,
+      backend: ui.runner.nativeBackend(data.compiler, data.compile_ms, data.run_ms),
     };
-  }
-}
-
-export class LocalClangRunner implements MagicRunner {
-  readonly kind = 'local_clang' as const;
-  readonly label = 'Local Clang（本物Cネイティブ実行）';
-
-  async checkHealth(): Promise<{ available: boolean; compiler?: string }> {
-    try {
-      const resp = await fetch(`${LOCAL_RUNNER_URL}/api/health`, { method: 'GET' });
-      if (!resp.ok) return { available: false };
-      const data = await resp.json();
-      return { available: Boolean(data.ok), compiler: data.compiler };
-    } catch {
-      return { available: false };
-    }
-  }
-
-  async run(program: Program): Promise<ExecResult> {
-    const cCode = generateCCode(program);
-    // Also gather trace from WASM interpreter so the magic circle still glows during native C runs!
-    const traceRes = interpretProgram(program, 50000);
-    try {
-      const resp = await fetch(`${LOCAL_RUNNER_URL}/api/run`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ c_code: cCode }),
-      });
-      const data = await resp.json();
-      return {
-        stdout: data.stdout || '',
-        exit_code: data.exit_code ?? (data.ok ? 0 : 1),
-        mana_used: traceRes.mana_used,
-        trace: traceRes.trace,
-        error: data.ok ? null : data.stderr || 'Clang compilation/execution failed',
-        backend: `Native ${data.compiler || 'clang'} (compile ${data.compile_ms}ms / run ${data.run_ms}ms)`,
-        timing_ms: (data.compile_ms || 0) + (data.run_ms || 0),
-      };
-    } catch {
-      return {
-        stdout: '',
-        exit_code: 1,
-        mana_used: 0,
-        trace: [],
-        error:
-          'ローカル実行サーバー (magic-runner) に接続できません。`cargo run -p magic-runner` を起動するか、WASM内蔵モードに切り替えてください。',
-        backend: 'Local Clang (offline)',
-      };
-    }
+  } catch {
+    return {
+      stdout: '',
+      exit_code: 1,
+      mana_used: 0,
+      trace: [],
+      invariant_violation: null,
+      error: ui.runner.offlineError,
+      backend: ui.runner.offlineBackend,
+    };
   }
 }

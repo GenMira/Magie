@@ -2,21 +2,20 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-V2_DIR="$ROOT_DIR/v2"
-WEB_DIR="$V2_DIR/web"
-RUNNER_BIN="$V2_DIR/target/debug/magie-runner"
+WEB_DIR="$ROOT_DIR/web"
+RUNNER_BIN="$ROOT_DIR/target/debug/magie-runner"
 
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 # 初回・未ビルド時の自動セットアップ
 if [ ! -x "$RUNNER_BIN" ]; then
   echo "✦ magie-runner をビルド中..."
-  (cd "$V2_DIR" && cargo build -p magie-runner)
+  (cd "$ROOT_DIR" && cargo build -p magie-runner)
 fi
 
 if [ ! -f "$WEB_DIR/src/wasm-pkg/magie_wasm.js" ]; then
   echo "✦ magie-wasm をビルド中..."
-  wasm-pack build "$V2_DIR/crates/magie-wasm" --target web --out-dir "$WEB_DIR/src/wasm-pkg" --no-opt
+  wasm-pack build "$ROOT_DIR/crates/magie-wasm" --target web --out-dir "$WEB_DIR/src/wasm-pkg" --no-opt
 fi
 
 if [ ! -d "$WEB_DIR/node_modules" ]; then

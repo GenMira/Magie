@@ -1,0 +1,95 @@
+name: CI (Lint, Test & Build)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust Lint & Tests (Core / CLI / LSP / Clang C99)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure clang is installed
+        run: |
+          if ! command -v clang >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y clang
+          fi
+          clang --version
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting (rustfmt)
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests (Core, CLI, LSP, Clang parity)
+        run: cargo test --workspace
+
+  web-and-vscode:
+    name: WASM, Web IDE Build & VS Code Extension Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (wasm32 target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build magie CLI release binary
+        run: cargo build --release -p magie-cli
+
+      - name: Build magie-wasm package
+        run: wasm-pack build crates/magie-wasm --target web --out-dir ../../web/src/wasm-pkg --no-opt
+
+      - name: Install Web IDE dependencies
+        run: npm --prefix web ci
+
+      - name: Typecheck & build Web IDE
+        run: npm --prefix web run build
+
+      - name: Lint shell scripts & VS Code extension JS
+        run: |
+          bash -n start.sh
+          bash -n ship.sh
+          bash -n vscode-magie/install.sh
+          node --check vscode-magie/lspClient.js
+          node --check vscode-magie/extension.js
+
+      - name: Run VS Code extension & live LSP smoke test
+        run: node vscode-magie/test/smoke.mjs
