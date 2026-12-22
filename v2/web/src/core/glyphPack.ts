@@ -42,7 +42,17 @@ export function parseStandaloneSvg(svgText: string): { viewBox: string; inner: s
   }
 }
 
-export async function loadGlyphPack(url = '/glyphs/glyph-pack.json'): Promise<GlyphPack> {
+function resolvePublicAssetUrl(assetPath: string): string {
+  if (/^(?:https?:|data:|blob:)/i.test(assetPath)) {
+    return assetPath;
+  }
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${base}${assetPath.replace(/^\/+/, '')}`;
+}
+
+export async function loadGlyphPack(url = resolvePublicAssetUrl('glyphs/glyph-pack.json')): Promise<GlyphPack> {
   const resp = await fetch(url);
   if (!resp.ok) {
     throw new Error(`Failed to load glyph pack from ${url}`);
@@ -55,7 +65,7 @@ export async function loadGlyphPack(url = '/glyphs/glyph-pack.json'): Promise<Gl
     entries.map(async ([key, entry]) => {
       if (entry.svgFile) {
         try {
-          const r = await fetch(entry.svgFile);
+          const r = await fetch(resolvePublicAssetUrl(entry.svgFile));
           if (r.ok) {
             const txt = await r.text();
             const parsed = parseStandaloneSvg(txt);

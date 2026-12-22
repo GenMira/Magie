@@ -6,6 +6,9 @@ export type RunnerKind = 'wasm_interp' | 'local_clang';
 export const V2_RUNNER_URL = 'http://127.0.0.1:3842';
 
 export async function checkLocalClangHealth(): Promise<{ available: boolean; compiler?: string }> {
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    return { available: false };
+  }
   try {
     const r = await fetch(`${V2_RUNNER_URL}/api/health`);
     if (!r.ok) return { available: false };
