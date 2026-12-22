@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>魔法陣プレビュー</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: var(--vscode-font-family, sans-serif);
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      padding: 10px 12px;
+      background: var(--vscode-editor-background);
+      border-bottom: 1px solid var(--vscode-panel-border);
+    }
+    h1 { margin: 0 auto 0 0; font-size: 1.05em; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button, output {
+      padding: 4px 9px;
+      border: 1px solid var(--vscode-contrastBorder, transparent);
+      font: inherit;
+    }
+    button {
+      background: var(--vscode-button-secondaryBackground);
+      color: var(--vscode-button-secondaryForeground);
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+    button[aria-pressed="true"] {
+      background: var(--vscode-button-background);
+      color: var(--vscode-button-foreground);
+    }
+    button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+    output {
+      border-radius: 20px;
+      background: var(--vscode-badge-background);
+      color: var(--vscode-badge-foreground);
+    }
+    output[data-errors="true"] { color: var(--vscode-errorForeground); }
+    #stage {
+      flex: 1;
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      padding: 16px;
+      background: #05070b;
+      color: #f2f6ff;
+      touch-action: none;
+    }
+    #stage.light { background: #f7f6f2; color: #101218; }
+    #stage.has-image { cursor: grab; }
+    #stage.dragging { cursor: grabbing; }
+    #circle {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      user-select: none;
+      pointer-events: none;
+    }
+    #status { text-align: center; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="title">魔法陣プレビュー</h1>
+    <div class="controls">
+      <div role="group" aria-label="描画モード">
+        <button id="class" type="button" aria-pressed="true">単体クラス</button>
+        <button id="deploy" type="button" aria-pressed="false">全体描画</button>
+      </div>
+      <button id="theme" type="button" aria-label="Dark / Light">Dark</button>
+      <button id="reset" type="button">100% リセット</button>
+      <output id="errors" aria-live="polite" aria-label="エラー件数">—</output>
+    </div>
+  </header>
+  <main id="stage">
+    <img id="circle" alt="魔法陣" hidden>
+    <p id="status" role="status">魔法陣を描画しています…</p>
+  </main>
+  <script>
+    const vscode = acquireVsCodeApi();
+    const title = document.getElementById('title');
+    const classButton = document.getElementById('class');
+    const deployButton = document.getElementById('deploy');
+    const theme = document.getElementById('theme');
+    const errors = document.getElementById('errors');
+    const stage = document.getElementById('stage');
+    const circle = document.getElementById('circle');
+    const status = document.getElementById('status');
+
+    let uri;
+    let mode;
+    let x = 0;
+    let y = 0;
+    let scale = 1;
+    let drag;
+
+    function applyTransform() {
+      circle.style.transform = 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+    }
+
+    function reset() {
+      x = 0;
+      y = 0;
+      scale = 1;
+      applyTransform();
+    }
+
+    classButton.onclick = () => vscode.postMessage({ type: 'mode', mode: 'class' });
+    deployButton.onclick = () => vscode.postMessage({ type: 'mode', mode: 'deploy' });
+    theme.onclick = () => vscode.postMessage({ type: 'toggleTheme' });
+    document.getElementById('reset').onclick = reset;
+
+    window.addEventListener('message', ({ data }) => {
+      if (uri !== data.uri || mode !== data.mode) reset();
+      uri = data.uri;
+      mode = data.mode;
+      classButton.setAttribute('aria-pressed', String(mode === 'class'));
+      deployButton.setAttribute('aria-pressed', String(mode === 'deploy'));
+      theme.textContent = data.light ? 'Light' : 'Dark';
+      stage.classList.toggle('light', data.light);
+      title.textContent = data.title ?? '魔法陣プレビュー';
+      errors.textContent = data.errorCount === undefined ? '—' : 'エラー ' + data.errorCount;
+      errors.dataset.errors = String(data.errorCount > 0);
+      stage.classList.toggle('has-image', Boolean(data.image));
+      circle.hidden = !data.image;
+      if (data.image) {
+        circle.src = data.image;
+      } else {
+        circle.removeAttribute('src');
+      }
+      status.hidden = !data.error;
+      status.textContent = data.error ?? '';
+    });
+
+    stage.addEventListener('wheel', (event) => {
+      if (circle.hidden) return;
+      event.preventDefault();
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+      const next = Math.max(0.25, Math.min(8, scale * Math.exp(-delta * 0.002)));
+      const bounds = stage.getBoundingClientRect();
+      const cursorX = event.clientX - bounds.left - bounds.width / 2;
+      const cursorY = event.clientY - bounds.top - bounds.height / 2;
+      x = cursorX - (cursorX - x) * next / scale;
+      y = cursorY - (cursorY - y) * next / scale;
+      scale = next;
+      applyTransform();
+    }, { passive: false });
+
+    stage.addEventListener('pointerdown', (event) => {
+      if (circle.hidden || drag || event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX - x, y: event.clientY - y };
+      stage.setPointerCapture(drag.id);
+      stage.classList.add('dragging');
+    });
+    stage.addEventListener('pointermove', (event) => {
+      if (drag?.id !== event.pointerId) return;
+      x = event.clientX - drag.x;
+      y = event.clientY - drag.y;
+      applyTransform();
+    });
+    stage.addEventListener('lostpointercapture', (event) => {
+      if (drag?.id !== event.pointerId) return;
+      drag = undefined;
+      stage.classList.remove('dragging');
+    });
+
+    vscode.postMessage({ type: 'ready' });
+  </script>
+</body>
+</html>

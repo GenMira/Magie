@@ -1,12 +1,18 @@
-import React, { useMemo } from 'react';
-import type { ClassFile, GrimoireProject } from '../core/types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ClassFile, GrimoireProject, PlaneKind } from '../core/types';
+
+const CREATE_ITEMS = [
+  { kind: 'class', label: '✦ 新規クラス' },
+  { kind: 'interface', label: '◇ 新規インターフェース' },
+  { kind: 'enum', label: '≡ 新規Enum' },
+] as const;
 
 interface ExplorerSidebarProps {
   project: GrimoireProject;
   activeFileId: string;
   selectedZoneId: string | null;
   onOpenFile: (fileId: string) => void;
-  onCreateClass: () => void;
+  onCreateClass: (kind: PlaneKind) => void;
   onDeleteFile: (fileId: string) => void;
   onSelectZone: (zoneId: string) => void;
 }
@@ -20,6 +26,28 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
   onDeleteFile,
   onSelectZone,
 }) => {
+  const [showCreateMenu, setShowCreateMenu] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showCreateMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (!createMenuRef.current?.contains(e.target as Node)) setShowCreateMenu(false);
+    };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setShowCreateMenu(false);
+      if (createMenuRef.current?.contains(document.activeElement)) createButtonRef.current?.focus();
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEscape);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEscape);
+    };
+  }, [showCreateMenu]);
+
   const grouped = useMemo(() => {
     const map = new Map<string, ClassFile[]>();
     for (const f of project.files) {
@@ -36,9 +64,37 @@ export const ExplorerSidebar: React.FC<ExplorerSidebarProps> = ({
     <aside className="explorer-sidebar">
       <div className="sidebar-section-head">
         <span>EXPLORER · magie</span>
-        <button type="button" className="mini-btn" onClick={onCreateClass} title="新しいクラス平面 (.magie) を作成">
-          + クラス
-        </button>
+        <div className="explorer-create-wrap" ref={createMenuRef}>
+          <button
+            type="button"
+            className="mini-btn"
+            ref={createButtonRef}
+            aria-expanded={showCreateMenu}
+            aria-haspopup="menu"
+            onClick={() => setShowCreateMenu((open) => !open)}
+          >
+            + 新規 ▾
+          </button>
+          {showCreateMenu && (
+            <div className="explorer-create-dropdown" role="menu" aria-label="平面を作成">
+              {CREATE_ITEMS.map(({ kind, label }) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className="menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowCreateMenu(false);
+                    createButtonRef.current?.focus();
+                    onCreateClass(kind);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="explorer-tree">

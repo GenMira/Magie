@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { EditorTabs } from './components/EditorTabs';
 import { ExplorerSidebar } from './components/ExplorerSidebar';
 import { SettingsModal } from './components/SettingsModal';
@@ -20,9 +21,12 @@ import {
   buildDeploymentScene,
   checkProject,
   ensureWasmReady,
+  exportClassSvg,
+  exportProjectSvg,
   formatMethodsBuffer,
   generateProjectCCode,
   getProjectPresets,
+  parseMagieSvg,
   parseMethodsBuffer,
 } from './core/wasmBridge';
 import { DeploymentCircleRenderer } from './renderer/DeploymentCircleRenderer';
@@ -55,6 +59,15 @@ function saveDrawerWidth(width: number) {
   }
 }
 
+function downloadSvg(svg: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -62,6 +75,7 @@ export const App: React.FC = () => {
   const [presets, setPresets] = useState<ProjectPreset[]>([]);
   const [presetId, setPresetId] = useState('school_student');
   const [project, setProject] = useState<GrimoireProject | null>(null);
+  const latestProject = useRef(project);
 
   const [openFileIds, setOpenFileIds] = useState<string[]>([]);
   const [activeFileId, setActiveFileId] = useState<string>('');
@@ -92,6 +106,7 @@ export const App: React.FC = () => {
   const [clangHealthy, setClangHealthy] = useState(false);
   const [execResult, setExecResult] = useState<ExecResult | null>(null);
   const [running, setRunning] = useState(false);
+  const executionVersion = useRef(0);
 
   const [traceIdx, setTraceIdx] = useState(-1);
   const [playingTrace, setPlayingTrace] = useState(false);
@@ -107,8 +122,21 @@ export const App: React.FC = () => {
   const [showFileMenu, setShowFileMenu] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [autoFocusNonce, setAutoFocusNonce] = useState(0);
-  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [toast, setToast] = useState<{ kind: 'info' | 'error'; message: string } | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
+  const svgInputRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+
+  useLayoutEffect(() => {
+    latestProject.current = project;
+  }, [project]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const handleToggleDarkMode = (isDark: boolean) => {
     setInkTheme(isDark ? 'dark' : 'light');
@@ -276,6 +304,67 @@ export const App: React.FC = () => {
     return s;
   }, [diagnostics, activeFile, execResult]);
 
+  const resetExecution = () => {
+    executionVersion.current += 1;
+    setExecResult(null);
+    setTraceIdx(-1);
+    setPlayingTrace(false);
+  };
+
+  const handleOpenNewWindow = () => {
+    flushSync(() => setShowFileMenu(false));
+    if (!window.confirm('現在の作業内容を破棄して、新しい空のプロジェクトを開きますか？\n（保存していない変更は失われます）')) {
+      return;
+    }
+
+    const entryFileId = 'app/Main.magie';
+    const freshProject: GrimoireProject = {
+      name: 'New Grimoire',
+      entry_class: 'Main',
+      files: [
+        {
+          id: entryFileId,
+          package: 'app',
+          class_name: 'Main',
+          kind: 'class',
+          is_entry: true,
+          summary: '新規プロジェクトのエントリポイント',
+          imports: [{ id: 'imp:stdio', target: '<stdio.h>', is_stdlib: true }],
+          extends: null,
+          implements: [],
+          invariants: [],
+          fields: [],
+          structs: [],
+          constructor: null,
+          methods_source: 'public func main() int {\n    return 0\n}\n',
+          methods: [
+            {
+              id: 'm:main',
+              name: 'main',
+              return_type: 'int',
+              params: [],
+              visibility: 'public',
+              is_static: true,
+              body: ['return 0'],
+              source_start_line: 1,
+              line_map: [2],
+            },
+          ],
+        },
+      ],
+    };
+
+    latestProject.current = freshProject;
+    setPresetId('');
+    setProject(freshProject);
+    setOpenFileIds([entryFileId]);
+    setActiveFileId(entryFileId);
+    setViewMode('class');
+    setSelectedZoneId(`${entryFileId}:core`);
+    resetExecution();
+    setToast({ kind: 'info', message: '新しいプロジェクトを開きました' });
+  };
+
   const handleSelectPreset = (id: string) => {
     const found = presets.find((p) => p.id === id);
     if (!found) return;
@@ -288,9 +377,7 @@ export const App: React.FC = () => {
     if (id === 'grand_arcana' || id === 'oop_labyrinth_5') {
       setViewMode('deploy');
     }
-    setExecResult(null);
-    setTraceIdx(-1);
-    setPlayingTrace(false);
+    resetExecution();
   };
 
   const handleOpenFile = useCallback((fileId: string) => {
@@ -325,7 +412,7 @@ export const App: React.FC = () => {
     [project, handleOpenFile],
   );
 
-  const handleCreateClass = (kind: PlaneKind = 'class') => {
+  const handleCreateClass = (kind: PlaneKind) => {
     if (!project) return;
     const label = PLANE_LABELS[kind];
     const rawName = window.prompt(`新規${label}の英語名を入力してください`);
@@ -653,10 +740,12 @@ export const App: React.FC = () => {
 
   const handleInvoke = async () => {
     if (!project) return;
+    const version = executionVersion.current;
     setRunning(true);
     setRightTab('console');
     try {
       const res = await runGrimoireProject(project, runnerKind);
+      if (version !== executionVersion.current) return;
       setExecResult(res);
       if (res.trace.length > 0) {
         setTraceIdx(0);
@@ -670,63 +759,89 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleExportSvg = () => {
-    const svgEl = svgRef.current;
-    if (!svgEl || !activeFile || !project) return;
+  const handleExportProjectSvg = () => {
+    if (!project) return;
+    try {
+      const filename = `${project.name.replace(/\s+/g, '_')}_Deployment.svg`;
+      downloadSvg(exportProjectSvg(project, inkTheme === 'light'), filename);
+      setToast({ kind: 'info', message: `${filename} を保存しました` });
+    } catch (err) {
+      setToast({ kind: 'error', message: String(err) });
+    }
+  };
 
-    // Measure the true untransformed bounding box of the entire magic circle (ignoring current pan/zoom!)
-    const liveRoot = svgEl.querySelector('g[data-export-root="true"]') as SVGGElement | null;
-    const pad = 20;
-    let vx = 0;
-    let vy = 0;
-    let vw = viewMode === 'deploy' ? (deploymentScene?.width ?? 1400) : (scene?.width ?? 1280);
-    let vh = viewMode === 'deploy' ? (deploymentScene?.height ?? 1400) : (scene?.height ?? 1280);
+  const handleExportClassSvg = () => {
+    if (!project || !activeFile) return;
+    try {
+      const filename = `${activeFile.class_name}.svg`;
+      downloadSvg(exportClassSvg(project, activeFile.id, inkTheme === 'light'), filename);
+      setToast({ kind: 'info', message: `${filename} を保存しました` });
+    } catch (err) {
+      setToast({ kind: 'error', message: String(err) });
+    }
+  };
 
-    if (liveRoot) {
-      try {
-        const bbox = liveRoot.getBBox();
-        if (bbox.width > 0 && bbox.height > 0) {
-          vx = Math.floor(bbox.x - pad);
-          vy = Math.floor(bbox.y - pad);
-          vw = Math.ceil(bbox.width + pad * 2);
-          vh = Math.ceil(bbox.height + pad * 2);
-        }
-      } catch {
-        // Fallback to scene bounds if getBBox is unavailable
+  const handleImportSvgFile = async (file: File) => {
+    try {
+      if (!/\.svg$/i.test(file.name) && file.type !== 'image/svg+xml') {
+        throw new Error('SVG ファイル（.svg）を選択してください');
       }
-    }
+      const text = await file.text();
+      const svg = new DOMParser().parseFromString(text, 'image/svg+xml');
+      if (svg.documentElement.localName !== 'svg' || svg.querySelector('parsererror')) {
+        throw new Error('SVG ファイルの形式が正しくありません');
+      }
+      const payload = parseMagieSvg(text);
+      let nextProject: GrimoireProject;
+      let message: string;
 
-    // Clone SVG so the user's live pan/zoom state is untouched
-    const clone = svgEl.cloneNode(true) as SVGSVGElement;
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
-    clone.setAttribute('width', String(vw));
-    clone.setAttribute('height', String(vh));
-    clone.removeAttribute('class');
+      if (payload.scope === 'project') {
+        const ids = payload.project.files.map((f) => f.id);
+        if (ids.length === 0) throw new Error('この SVG のプロジェクトには平面がありません');
 
-    const vpGroup = clone.querySelector('g[data-viewport-transform="true"]');
-    if (vpGroup) {
-      vpGroup.removeAttribute('transform');
-    }
-    const bgRect = clone.querySelector('rect[data-bg-rect="true"]');
-    if (bgRect) {
-      bgRect.setAttribute('x', String(vx));
-      bgRect.setAttribute('y', String(vy));
-      bgRect.setAttribute('width', String(vw));
-      bgRect.setAttribute('height', String(vh));
-    }
+        nextProject = payload.project;
+        setPresetId('');
+        setOpenFileIds(ids);
+        setActiveFileId(ids[0]);
+        setSelectedZoneId(`${ids[0]}:core`);
+        setViewMode(ids.length > 1 ? 'deploy' : 'class');
+        message = `プロジェクト「${payload.project.name}」（${ids.length} 平面）を SVG から復元しました`;
+      } else {
+        const currentProject = latestProject.current;
+        if (!currentProject) return;
+        const cls = payload.class_file;
+        const matches = currentProject.files.filter((f) => f.id === cls.id || f.class_name === cls.class_name);
+        if (matches.length > 1) {
+          throw new Error(`平面「${cls.class_name}」の ID と名前が別々の平面と重複しています`);
+        }
+        const [existing] = matches;
+        if (existing && !window.confirm(`平面「${cls.class_name}」は既に存在します。アップロードした SVG の内容で上書きしますか？`)) {
+          setToast({ kind: 'info', message: 'SVG の読み込みをキャンセルしました' });
+          return;
+        }
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download =
-      viewMode === 'deploy'
-        ? `${project.name}_Deployment.svg`
-        : `${activeFile.class_name}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+        nextProject = {
+          ...currentProject,
+          entry_class: existing?.class_name === currentProject.entry_class ? cls.class_name : currentProject.entry_class,
+          files: existing
+            ? currentProject.files.map((f) => f === existing ? cls : f)
+            : [...currentProject.files, cls],
+        };
+        if (existing && existing.id !== cls.id) {
+          setOpenFileIds((ids) => ids.map((id) => id === existing.id ? cls.id : id));
+        }
+        handleOpenFile(cls.id);
+        message = `平面「${cls.class_name}」を SVG から読み込みました`;
+      }
+
+      // Keep imports that finish in the same render batch based on the latest project.
+      latestProject.current = nextProject;
+      setProject(nextProject);
+      resetExecution();
+      setToast({ kind: 'info', message });
+    } catch (err) {
+      setToast({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   if (bootError) {
@@ -781,36 +896,46 @@ export const App: React.FC = () => {
             </button>
             {showFileMenu && (
               <div className="file-dropdown" role="menu">
+                <button type="button" className="menu-item" role="menuitem" onClick={handleOpenNewWindow}>
+                  <span>✦ 新しいウィンドウを開く</span>
+                  <span className="menu-item-meta">新規</span>
+                </button>
+                <div className="menu-divider" />
                 <button
                   type="button"
                   className="menu-item"
                   role="menuitem"
                   onClick={() => {
                     setShowFileMenu(false);
-                    handleExportSvg();
+                    handleExportProjectSvg();
                   }}
                 >
-                  <span>↓ SVGとして保存</span>
-                  <span className="menu-item-meta">.svg</span>
+                  <span>↓ プロジェクトを SVG 保存（全体）</span>
+                  <span className="menu-item-meta">全体 .svg</span>
                 </button>
-                {(Object.entries(PLANE_LABELS) as [PlaneKind, string][]).map(([kind, label]) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    className="menu-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowFileMenu(false);
-                      handleCreateClass(kind);
-                    }}
-                  >
-                    <span>+ 新規{label}</span>
-                    <span className="menu-item-meta">.magie</span>
-                  </button>
-                ))}
-                <button type="button" className="menu-item" role="menuitem" disabled>
-                  <span>↑ ファイルアップロード</span>
-                  <span className="menu-item-meta">準備中</span>
+                <button
+                  type="button"
+                  className="menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowFileMenu(false);
+                    handleExportClassSvg();
+                  }}
+                >
+                  <span>↓ 表示中のクラスを SVG 保存（単体）</span>
+                  <span className="menu-item-meta">単体 .svg</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowFileMenu(false);
+                    svgInputRef.current?.click();
+                  }}
+                >
+                  <span>↑ SVGをアップロード</span>
+                  <span className="menu-item-meta">.svg</span>
                 </button>
 
                 <div className="menu-divider" />
@@ -832,6 +957,21 @@ export const App: React.FC = () => {
                 ))}
               </div>
             )}
+            <input
+              ref={svgInputRef}
+              type="file"
+              accept=".svg,image/svg+xml"
+              hidden
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                try {
+                  if (file) await handleImportSvgFile(file);
+                } finally {
+                  input.value = '';
+                }
+              }}
+            />
           </div>
 
           <button type="button" className="btn-invoke" onClick={handleInvoke} disabled={running}>
@@ -859,7 +999,7 @@ export const App: React.FC = () => {
           activeFileId={activeFile.id}
           selectedZoneId={selectedZoneId}
           onOpenFile={handleOpenFile}
-          onCreateClass={() => handleCreateClass()}
+          onCreateClass={handleCreateClass}
           onDeleteFile={handleDeleteFile}
           onSelectZone={handleSelectInspectorZone}
         />
@@ -874,7 +1014,32 @@ export const App: React.FC = () => {
             onSelectDeploy={() => setViewMode('deploy')}
             onCloseTab={handleCloseTab}
           />
-          <div className="canvas-stage">
+          <div
+            className="canvas-stage"
+            onDragEnter={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return;
+              e.preventDefault();
+              dragDepth.current += 1;
+              setDraggingFiles(true);
+            }}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }}
+            onDragLeave={() => {
+              if (dragDepth.current === 0) return;
+              dragDepth.current -= 1;
+              if (dragDepth.current === 0) setDraggingFiles(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              dragDepth.current = 0;
+              setDraggingFiles(false);
+              const file = e.dataTransfer.files[0];
+              if (file) void handleImportSvgFile(file);
+            }}
+          >
             {viewMode === 'deploy' && deploymentScene ? (
               <DeploymentCircleRenderer
                 scene={deploymentScene}
@@ -883,7 +1048,6 @@ export const App: React.FC = () => {
                 selectedFileId={activeFile.id}
                 activeFileId={activeTrace?.file_id ?? null}
                 activeZoneId={activeTrace?.zone_id ?? null}
-                svgRef={svgRef}
                 onSelectClass={(fid) => {
                   setActiveFileId(fid);
                   setSelectedZoneId(`${fid}:core`);
@@ -898,7 +1062,6 @@ export const App: React.FC = () => {
                 selectedZoneId={selectedZoneId}
                 activeZoneId={activeTrace?.file_id === activeFile.id ? activeTrace.zone_id : null}
                 errorZoneIds={errorZoneIds}
-                svgRef={svgRef}
                 onSelectZone={(z) => {
                   if (document.activeElement instanceof HTMLElement) {
                     document.activeElement.blur();
@@ -948,6 +1111,17 @@ export const App: React.FC = () => {
                   Step {Math.max(0, traceIdx) + 1}/{execResult.trace.length}
                   {activeTrace ? ` · ${activeTrace.file_id.split('/').pop()} · ${activeTrace.note}` : ''}
                 </span>
+              </div>
+            )}
+            {draggingFiles && (
+              <div className="canvas-drop-overlay" aria-hidden="true">
+                <span>✦ 魔法陣 SVG をドロップして読み込み</span>
+              </div>
+            )}
+            {toast && (
+              <div className={`ide-toast${toast.kind === 'error' ? ' error' : ''}`}>
+                <span role={toast.kind === 'error' ? 'alert' : 'status'}>{toast.message}</span>
+                <button type="button" aria-label="通知を閉じる" onClick={() => setToast(null)}>×</button>
               </div>
             )}
           </div>

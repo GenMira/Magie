@@ -99,6 +99,10 @@ export interface GrimoireProject {
   files: ClassFile[];
 }
 
+export type SvgPayload =
+  | { scope: 'project'; project: GrimoireProject }
+  | { scope: 'class'; class_file: ClassFile };
+
 export interface ProjectPreset {
   id: string;
   title: string;

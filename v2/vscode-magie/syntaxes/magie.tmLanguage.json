@@ -1,0 +1,106 @@
+{
+  "name": "magie",
+  "scopeName": "source.magie",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#annotations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.magie",
+          "match": "(//).*$",
+          "captures": { "1": { "name": "punctuation.definition.comment.magie" } }
+        },
+        {
+          "name": "comment.block.magie",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.magie" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.end.magie" } }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.interpolated.magie",
+          "begin": "\\$\"",
+          "end": "\"|$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.magie" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.magie" } },
+          "patterns": [
+            { "include": "#string-escape" },
+            { "name": "constant.character.escape.magie", "match": "\\{\\{|\\}\\}" },
+            {
+              "name": "meta.interpolation.magie",
+              "contentName": "meta.embedded.expression.magie",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.magie" } },
+              "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.magie" } },
+              "patterns": [{ "include": "#interpolation-expression" }]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.magie",
+          "begin": "\"",
+          "end": "\"|$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.magie" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.magie" } },
+          "patterns": [{ "include": "#string-escape" }]
+        }
+      ]
+    },
+    "string-escape": { "name": "constant.character.escape.magie", "match": "\\\\." },
+    "interpolation-expression": {
+      "patterns": [
+        {
+          "name": "meta.block.magie",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": { "0": { "name": "punctuation.section.block.begin.magie" } },
+          "endCaptures": { "0": { "name": "punctuation.section.block.end.magie" } },
+          "patterns": [{ "include": "#interpolation-expression" }]
+        },
+        { "include": "$self" }
+      ]
+    },
+    "annotations": {
+      "name": "storage.modifier.annotation.magie",
+      "match": "@(?:cache|override|bench|trace|ident)\\b"
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.magie", "match": "\\b(?:package|import|if|else|for|in|while|switch|case|default|return|break|continue|new)\\b" },
+        { "name": "storage.type.magie", "match": "\\b(?:class|interface|enum|struct|func|var)\\b" },
+        { "name": "storage.modifier.magie", "match": "\\b(?:extends|implements|invariant|public|private|static)\\b" },
+        { "name": "constant.language.magie", "match": "\\b(?:nil|true|false)\\b" },
+        { "name": "variable.language.magie", "match": "\\bthis\\b" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        { "name": "support.type.magie", "match": "\\b(?:int|double|string|bool|void|err|List|Queue|Stack)\\b" },
+        { "name": "entity.name.type.magie", "match": "\\b[A-Z]\\w*\\b" }
+      ]
+    },
+    "numbers": { "name": "constant.numeric.magie", "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b" },
+    "operators": {
+      "name": "keyword.operator.magie",
+      "match": "=>|\\.\\.=|\\.\\.|[=!<>]=|&&|\\|\\||[-+*/%]=|[-+*/%=!<>?:&|]"
+    },
+    "punctuation": {
+      "name": "punctuation.separator.magie",
+      "match": "[{}()\\[\\].,;]"
+    }
+  }
+}

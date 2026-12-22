@@ -1,6 +1,12 @@
+use crate::backend::{ancestors, collection, find_type, tuple, Scope};
 use crate::c_gen::collect_all_types;
-use crate::ir::{ClassFile, GrimoireProject, MethodDef, MethodLineError, PlaneKind};
-use crate::parser::{analyze_method_body, parse_expr_text, parse_methods_buffer, parse_stmt_line};
+use crate::ir::{
+    ClassFile, Expr, GrimoireProject, InterpPart, LValue, MethodDef, MethodLineError, ParamDef,
+    PlaneKind, Stmt, Visibility,
+};
+use crate::parser::{
+    analyze_body, analyze_method_body, parse_expr_text, parse_methods_buffer, BodyAnalysis,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -30,53 +36,6 @@ fn diagnostic(
     }
 }
 
-fn find_type<'a>(
-    project: &'a GrimoireProject,
-    cf: &ClassFile,
-    name: &str,
-) -> Option<&'a ClassFile> {
-    let qualified = |target: &str| {
-        let (package, name) = target.rsplit_once('.')?;
-        project
-            .files
-            .iter()
-            .find(|f| f.package == package && f.class_name == name)
-    };
-    if name.contains('.') {
-        return qualified(name);
-    }
-    project
-        .files
-        .iter()
-        .find(|f| f.package == cf.package && f.class_name == name)
-        .or_else(|| {
-            cf.imports
-                .iter()
-                .filter(|i| !i.is_stdlib)
-                .filter(|i| i.target.rsplit('.').next() == Some(name))
-                .find_map(|i| qualified(&i.target))
-        })
-        .or_else(|| project.files.iter().find(|f| f.class_name == name))
-}
-
-fn ancestors<'a>(project: &'a GrimoireProject, cf: &'a ClassFile) -> Vec<&'a ClassFile> {
-    let mut ancestors = Vec::new();
-    let mut seen = HashSet::from([cf.id.as_str()]);
-    let mut current = cf;
-    while let Some(parent) = current
-        .extends
-        .as_deref()
-        .and_then(|name| find_type(project, current, name))
-    {
-        if parent.kind != PlaneKind::Class || !seen.insert(&parent.id) {
-            break;
-        }
-        ancestors.push(parent);
-        current = parent;
-    }
-    ancestors
-}
-
 fn compatible(a: &MethodDef, b: &MethodDef) -> bool {
     a.name == b.name
         && a.is_static == b.is_static
@@ -103,6 +62,278 @@ fn can_propagate(method: &MethodDef) -> bool {
 
 fn syntax_diagnostic(cf: &ClassFile, error: &MethodLineError, line: Option<usize>) -> Diagnostic {
     diagnostic(cf, &error.zone_id, "error", error.message.clone(), line)
+}
+
+struct VisibilityCheck<'a> {
+    file_id: &'a str,
+    zone: &'a str,
+    body: &'a BodyAnalysis,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl VisibilityCheck<'_> {
+    fn run(&mut self, mut scope: Scope<'_>, params: &[ParamDef]) {
+        for param in params {
+            scope
+                .locals
+                .insert(param.name.clone(), scope.type_name(&param.ty));
+        }
+        self.statements(&mut scope, &self.body.statements);
+    }
+
+    fn report(&mut self, name: &str, message: String) {
+        // Compound assignments visit the original left expression as part of the
+        // right-hand side. Its cloned assignment target has no source location.
+        if let Some((index, line)) = self.body.access_location(name) {
+            self.diagnostics.push(Diagnostic {
+                file_id: self.file_id.into(),
+                zone_id: format!("{}:L{}", self.zone, index + 1),
+                severity: "error".into(),
+                message,
+                line: line.or(Some(index + 1)),
+            });
+        }
+    }
+
+    fn field(&mut self, scope: &Scope<'_>, target: &str, name: &str) {
+        if let Some((owner, field)) = scope.field_owner(target, name) {
+            if field.visibility == Visibility::Private && !std::ptr::eq(owner, scope.file) {
+                self.report(
+                    name,
+                    format!(
+                        "private フィールド `{}.{name}` には `{}` からアクセスできません",
+                        owner.class_name, scope.file.class_name,
+                    ),
+                );
+            }
+        }
+    }
+
+    fn method(&mut self, scope: &Scope<'_>, target: &str, name: &str) {
+        if let Some((owner, method)) = scope.method_owner(target, name) {
+            if method.visibility == Visibility::Private && !std::ptr::eq(owner, scope.file) {
+                self.report(
+                    name,
+                    format!(
+                        "private メソッド `{}.{name}()` は `{}` から呼び出せません",
+                        owner.class_name, scope.file.class_name,
+                    ),
+                );
+            }
+        }
+    }
+
+    fn bare_field(&mut self, scope: &Scope<'_>, name: &str) {
+        if scope.has_self && !scope.is_self(name) && !scope.locals.contains_key(name) {
+            self.field(scope, &scope.type_name(&scope.file.class_name), name);
+        }
+    }
+
+    fn expressions(&mut self, scope: &Scope<'_>, expressions: &[Expr]) {
+        for expr in expressions {
+            self.expression(scope, expr);
+        }
+    }
+
+    fn expression(&mut self, scope: &Scope<'_>, expr: &Expr) {
+        match expr {
+            Expr::Var(name) => self.bare_field(scope, name),
+            Expr::FieldAccess { object, field } => {
+                self.expression(scope, object);
+                self.field(scope, &scope.expr_type(object, None), field);
+            }
+            Expr::MethodCall {
+                receiver,
+                method,
+                args,
+            } => {
+                self.expression(scope, receiver);
+                self.method(scope, &scope.expr_type(receiver, None), method);
+                self.expressions(scope, args);
+            }
+            Expr::Call { name, args } => {
+                if !matches!(name.as_str(), "err" | "println" | "printf") {
+                    self.method(scope, &scope.type_name(&scope.file.class_name), name);
+                }
+                self.expressions(scope, args);
+            }
+            Expr::New { args, .. } | Expr::ListLit { items: args, .. } => {
+                self.expressions(scope, args)
+            }
+            Expr::Index { object, index }
+            | Expr::Binary {
+                left: object,
+                right: index,
+                ..
+            } => {
+                self.expression(scope, object);
+                self.expression(scope, index);
+            }
+            Expr::Unary { expr, .. } | Expr::TryPropagate(expr) => self.expression(scope, expr),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+            } => {
+                self.expression(scope, cond);
+                self.expression(scope, then_expr);
+                self.expression(scope, else_expr);
+            }
+            Expr::InterpStr(parts) => {
+                for part in parts {
+                    if let InterpPart::Expr(expr) = part {
+                        self.expression(scope, expr);
+                    }
+                }
+            }
+            Expr::IntLit(_)
+            | Expr::DoubleLit(_)
+            | Expr::StrLit(_)
+            | Expr::BoolLit(_)
+            | Expr::Nil => {}
+        }
+    }
+
+    fn statements(&mut self, scope: &mut Scope<'_>, statements: &[Stmt]) {
+        for stmt in statements {
+            self.statement(scope, stmt);
+        }
+    }
+
+    fn statement(&mut self, scope: &mut Scope<'_>, stmt: &Stmt) {
+        match stmt {
+            Stmt::VarDecl { ty, vars } => {
+                for (name, init) in vars {
+                    if let Some(init) = init {
+                        self.expression(scope, init);
+                    }
+                    let ty = if ty == "var" {
+                        init.as_ref()
+                            .map_or_else(|| "int".into(), |expr| scope.expr_type(expr, None))
+                    } else {
+                        scope.type_name(ty)
+                    };
+                    scope.locals.insert(name.clone(), ty);
+                }
+            }
+            Stmt::MultiVarDecl { ty, names, values } => {
+                self.expressions(scope, values);
+                let inferred: Vec<_> = values
+                    .iter()
+                    .map(|value| scope.expr_type(value, None))
+                    .collect();
+                if let [first] = inferred.as_slice() {
+                    if let Some(parts) = tuple(first) {
+                        scope.locals.extend(
+                            names
+                                .iter()
+                                .cloned()
+                                .zip(parts.into_iter().map(str::to_owned)),
+                        );
+                        return;
+                    }
+                }
+                for (name, inferred) in names.iter().zip(inferred) {
+                    let ty = if ty == "var" {
+                        inferred
+                    } else {
+                        scope.type_name(ty)
+                    };
+                    scope.locals.insert(name.clone(), ty);
+                }
+            }
+            Stmt::Assign { target, expr } => {
+                match target {
+                    LValue::Var(name) => self.bare_field(scope, name),
+                    LValue::Field(object, field) => {
+                        self.expression(scope, object);
+                        self.field(scope, &scope.expr_type(object, None), field);
+                    }
+                    LValue::Index(object, index) => {
+                        self.expression(scope, object);
+                        self.expression(scope, index);
+                    }
+                }
+                self.expression(scope, expr);
+            }
+            Stmt::ExprStmt(expr) => self.expression(scope, expr),
+            Stmt::Return(values) => self.expressions(scope, values),
+            Stmt::If {
+                cond,
+                then_body,
+                else_body,
+            } => {
+                self.expression(scope, cond);
+                self.statements(&mut scope.clone(), then_body);
+                self.statements(&mut scope.clone(), else_body);
+            }
+            Stmt::While { cond, body } => {
+                self.expression(scope, cond);
+                self.statements(&mut scope.clone(), body);
+            }
+            Stmt::For {
+                init,
+                cond,
+                step,
+                body,
+            } => {
+                let mut inner = scope.clone();
+                if let Some(init) = init {
+                    self.statement(&mut inner, init);
+                }
+                if let Some(cond) = cond {
+                    self.expression(&inner, cond);
+                }
+                self.statements(&mut inner.clone(), body);
+                if let Some(step) = step {
+                    self.statement(&mut inner, step);
+                }
+            }
+            Stmt::ForRange {
+                var,
+                start,
+                end,
+                body,
+                ..
+            } => {
+                self.expression(scope, start);
+                self.expression(scope, end);
+                let mut inner = scope.clone();
+                inner.locals.insert(var.clone(), "int".into());
+                self.statements(&mut inner, body);
+            }
+            Stmt::ForEach {
+                index_var,
+                item_var,
+                iter,
+                body,
+            } => {
+                self.expression(scope, iter);
+                let mut inner = scope.clone();
+                if let Some(index) = index_var {
+                    inner.locals.insert(index.clone(), "int".into());
+                }
+                let iter_ty = scope.expr_type(iter, None);
+                if let Some((_, element)) = collection(&iter_ty) {
+                    inner.locals.insert(item_var.clone(), element.into());
+                }
+                self.statements(&mut inner, body);
+            }
+            Stmt::Switch {
+                expr,
+                cases,
+                default_body,
+            } => {
+                self.expression(scope, expr);
+                for (values, body) in cases {
+                    self.expressions(scope, values);
+                    self.statements(&mut scope.clone(), body);
+                }
+                self.statements(&mut scope.clone(), default_body);
+            }
+            Stmt::Empty | Stmt::Break | Stmt::Continue => {}
+        }
+    }
 }
 
 /// Validates type relationships, annotations, contracts, and method bodies.
@@ -195,17 +426,20 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
             }
         }
         if let Some(ctor) = &cf.constructor {
-            for (i, line) in ctor.body.iter().enumerate() {
-                if let Err(e) = parse_stmt_line(line, &known_types) {
-                    diags.push(diagnostic(
-                        cf,
-                        format!("{}:L{}", ctor.id, i + 1),
-                        "error",
-                        format!("コンストラクタ L{} 構文エラー: {e}", i + 1),
-                        None,
-                    ));
-                }
+            let body = analyze_body(&ctor.id, &ctor.body, &ctor.line_map, &known_types);
+            let file_id = ctor.origin_file.as_deref().unwrap_or(&cf.id);
+            for e in &body.errors {
+                let mut diagnostic = syntax_diagnostic(cf, e, Some(e.line));
+                diagnostic.file_id = file_id.into();
+                diags.push(diagnostic);
             }
+            VisibilityCheck {
+                file_id,
+                zone: &ctor.id,
+                body: &body,
+                diagnostics: &mut diags,
+            }
+            .run(Scope::for_visibility(project, cf, true, None), &ctor.params);
         }
 
         let interfaces: Vec<_> = std::iter::once(cf)
@@ -229,6 +463,8 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
             );
         }
         for method in &cf.methods {
+            let first_diagnostic = diags.len();
+            let file_id = method.origin_file.as_deref().unwrap_or(&cf.id);
             let signature_line =
                 (method.source_start_line != 0).then_some(method.source_start_line);
             if cf.kind == PlaneKind::Interface
@@ -286,6 +522,21 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
                     diags.push(syntax_diagnostic(cf, error, line));
                 }
             }
+            VisibilityCheck {
+                file_id,
+                zone: &method.id,
+                body: &analysis,
+                diagnostics: &mut diags,
+            }
+            .run(
+                Scope::for_visibility(
+                    project,
+                    cf,
+                    !method.is_static,
+                    method.receiver_name.as_deref(),
+                ),
+                &method.params,
+            );
             if !can_propagate(method) {
                 let mut seen = HashSet::new();
                 for (idx, line) in analysis.tries {
@@ -298,6 +549,11 @@ pub fn check_project(project: &GrimoireProject) -> Vec<Diagnostic> {
                             line,
                         ));
                     }
+                }
+            }
+            if method.origin_file.is_some() {
+                for diag in &mut diags[first_diagnostic..] {
+                    diag.file_id = file_id.into();
                 }
             }
         }
@@ -391,6 +647,129 @@ func (Child c) missing() int {
         assert!(check_project(&project)
             .iter()
             .any(|d| d.file_id == "Base" && d.message.contains("compatible method `solve`")));
+    }
+
+    #[test]
+    fn enforces_private_members_in_constructors_and_methods() {
+        let sources = [
+            (
+                "Student.magie",
+                r#"package school
+class Student {
+    int grade
+    struct Profile { int level }
+    public Profile profile
+    private func (Student s) secret() int => s.grade
+    private static func hidden() int => 1
+}
+class Teacher extends Student {
+    new Teacher(Student s) {
+        if true { s.grade = 2 }
+    }
+    public func (Teacher t) inspect(Student s) {
+        var other = s
+        println(
+            other.grade
+        )
+        println($"value {s.secret()}")
+        println(s.profile.level)
+        t.grade += 1
+        Student.hidden()
+    }
+}
+"#,
+            ),
+            (
+                "Actions.magie",
+                r#"package school
+public func (Student s) own() int => s.grade + s.secret() + Student.hidden()
+public func (Teacher t) foreign() int => t.secret()
+"#,
+            ),
+        ]
+        .map(|(id, text)| (id.into(), text.into()));
+        let loaded = crate::source::load_project_from_sources("school", &sources);
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        let errors = check_project(&loaded.project);
+        assert_eq!(errors.len(), 6, "{errors:?}");
+        assert!(errors.iter().all(|e| e.severity == "error"));
+        let expected = [
+            (
+                "Student.magie",
+                11,
+                "ctor:Teacher:L1",
+                "private フィールド `Student.grade` には `Teacher` からアクセスできません",
+            ),
+            (
+                "Student.magie",
+                16,
+                "m:inspect:L3",
+                "private フィールド `Student.grade` には `Teacher` からアクセスできません",
+            ),
+            (
+                "Student.magie",
+                18,
+                "m:inspect:L5",
+                "private メソッド `Student.secret()` は `Teacher` から呼び出せません",
+            ),
+            (
+                "Student.magie",
+                20,
+                "m:inspect:L7",
+                "private フィールド `Student.grade` には `Teacher` からアクセスできません",
+            ),
+            (
+                "Student.magie",
+                21,
+                "m:inspect:L8",
+                "private メソッド `Student.hidden()` は `Teacher` から呼び出せません",
+            ),
+            (
+                "Actions.magie",
+                3,
+                "m:foreign:L1",
+                "private メソッド `Student.secret()` は `Teacher` から呼び出せません",
+            ),
+        ];
+        for (file, line, zone, message) in expected {
+            assert!(
+                errors.iter().any(|e| {
+                    e.file_id == file
+                        && e.line == Some(line)
+                        && e.zone_id == zone
+                        && e.message == message
+                }),
+                "missing {file}:{line} {zone}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn visibility_uses_the_declaring_package_and_collection_element_type() {
+        let sources = [
+            ("Other.magie", "package other\nclass Student { int grade }"),
+            (
+                "Student.magie",
+                r#"package school
+class Student {
+    private func (Student s) seek(List<other.Student> others) int {
+        for other in others {
+            return other.grade
+        }
+        return 0
+    }
+}
+"#,
+            ),
+        ]
+        .map(|(id, text)| (id.into(), text.into()));
+        let loaded = crate::source::load_project_from_sources("school", &sources);
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        let errors = check_project(&loaded.project);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].file_id, "Student.magie");
+        assert_eq!(errors[0].line, Some(5));
+        assert!(errors[0].message.contains("`Student.grade`"));
     }
 
     #[test]

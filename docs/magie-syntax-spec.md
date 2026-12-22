@@ -21,7 +21,7 @@ C# の書きやすさと Go の明快なメソッド／エラー記法を融合�
 
 ## 2. 魔法陣平面の種類と 5 層対応
 
-1 ファイル（拡張子 `.magie`）が 1 つの型平面に対応する。
+1 つの型が 1 つの魔法陣平面に対応する。`.magie` テキストファイルと型平面の対応は §10 を参照。
 
 | 平面の種類 | 魔法陣の見た目 | 役割 |
 |---|---|---|
@@ -347,3 +347,103 @@ public func fib(int n) int =>
 3. **双方向カーソル連動**:
    - エディタのカーソル行 → 魔法陣の最外円環で対応する文が金色ハイライト。
    - 魔法陣の文・大区切り `❖` をクリック → Monaco の該当メソッド・行へジャンプ。
+
+---
+
+## 10. `.magie` テキストファイルと CLI
+
+### 10.1 ファイル全体の構文
+
+`.magie` ファイルには `package`、`import`、型宣言、トップレベルの関数を書ける。`package` の省略時は `app` になる。`import People` や `import school.People` は magie の型を、`import <stdio.h>` は C ヘッダーを指定する。
+
+```magie
+package school
+import <stdio.h>
+
+interface Speaker {
+    public func introduce() string
+}
+
+enum Year { First, Second, Third, Fourth }
+
+class People {
+    public string name
+    public func (People p) introduce() string => p.name
+}
+
+class Student extends People implements Speaker {
+    private int grade = 1
+    invariant grade >= 1 && grade <= 4 : "Grade must be between 1 and 4"
+
+    struct Profile {
+        string affiliation = "Undeclared"
+        Year year = Year.First
+    }
+
+    private Profile profile
+
+    new Student(string name, int grade) {
+        this.name = name
+        this.grade = grade
+    }
+
+    private func (Student s) yearNumber() int {
+        return s.grade
+    }
+}
+```
+
+- クラスは `extends` で親クラスを一つ、`implements` でインターフェースをカンマ区切りで指定できる。インターフェースの宣言にはレシーバや本体を付けず、列挙子はカンマで区切る。
+- フィールドと `struct` のメンバーは `型 名前` の順で宣言し、`= 式` で初期値を指定できる。`invariant 条件式` の後ろには任意で `: "失敗時のメッセージ"` を付けられる。
+- コンストラクタは `new クラス名(引数) { ... }` と書く。本体では `this` で初期化中のオブジェクトを参照し、呼び出し側では `new Student("Tarou", 2)` のように生成する。
+- インスタンスメソッドは `func (型 レシーバ名) 名前(引数) 戻り値型`、静的メソッドとトップレベルの関数はレシーバを省いた形を使う。本体にはブロックまたは `=> 式` が使える。戻り値型、複数戻り値、アノテーションは §3 と §8 を参照。
+
+### 10.2 パッケージと外部メソッド
+
+同じパッケージに複数の型を宣言できる。一つのファイルにまとめても、複数のファイルに分けてもよい。上のクラス宣言と同じ `package school` を指定して、たとえば `StudentActions.magie` に次のように書くと、ローダーがメソッドを `Student` に追加する。
+
+```magie
+package school
+
+@override
+public func (Student s) introduce() string =>
+    $"Student: {s.name} (grade {s.grade})"
+
+public func (Student s) updateGrade(int nextGrade) err {
+    if nextGrade < 1 || nextGrade > 4 {
+        return err("Grade must be between 1 and 4")
+    }
+    s.grade = nextGrade
+    return nil
+}
+```
+
+外部メソッドのレシーバには同じパッケージ内の既存クラスを指定する。クラス本体と外部ファイルを通して、同じクラスに同名のメソッドを重複宣言するとエラーになる。実行の入口は、たとえば `Main.magie` のトップレベルに定義する。
+
+```magie
+package school
+
+public func main() int {
+    People tarou = new Student("Tarou", 2)
+    println(tarou.introduce())
+    return 0
+}
+```
+
+### 10.3 クラス境界と可視性
+
+フィールドは既定で `private`、メソッドは既定で `public`。宣言に `public` を付けると、他クラスのコードからフィールドを読み書きしたり、メソッドを呼び出したりできる。 `private` メンバーへのアクセスは宣言元クラスのコードに限られ、同じパッケージの別クラスや派生クラスからのアクセスもエラーになる。`Student` の外部メソッドは `Student` の一部として扱うため、別ファイルにあっても `s.grade` にアクセスできる。
+
+### 10.4 CLI
+
+`<path>` には単一の `.magie` ファイル、またはプロジェクトのディレクトリを渡す。ディレクトリ指定では配下の `.magie` ファイルを再帰的に読み込むため、ファイルを分割したプロジェクトにはディレクトリを指定する。
+
+| コマンド | 動作 |
+|---|---|
+| `magie run <path> [--interp]` | 検査後に C99 を Clang（利用できなければ GCC）でコンパイルして実行する。`--interp` なら Rust インタープリターで実行する。`magie <file.magie> [--interp]` も利用できる。 |
+| `magie build <path> [-o <output>] [--emit-c]` | 既定ではカレントディレクトリに入口クラス名を小文字にした名前でネイティブ実行ファイルを生成する。`--emit-c` は C99 ソースを生成し、`-o` の省略時は `<project_name>.c`、`-o -` なら標準出力に書く。 |
+| `magie check <path>` | 読み込みと静的検査の診断を表示する。エラーがあれば終了コードは 1 になる。 |
+| `magie svg <path> [--class <ClassName> \| --deploy] [-o <out.svg>] [--light] [--glyphs <pack.json>]` | 型が一つならその型の魔法陣を、複数なら展開魔法陣を SVG に出力する。`--class` で型を選び、`--deploy` で展開魔法陣を指定する。既定の出力名はそれぞれ `<ClassName>.svg` と `<project_name>_deployment.svg`。`--light` は明色テーマを選び、`--glyphs` は埋め込みグリフパックを指定の JSON に差し替える。描画できる型があれば、メソッドの構文エラーは赤い円弧で表示される。 |
+| `magie new <dir>` | 新規または空のディレクトリに `People.magie`、`Student.magie`、`StudentActions.magie`、`Main.magie` を作成する。 |
+
+`magie --help`（`-h`）でヘルプ、`magie --version`（`-V`）でバージョンを表示する。

@@ -10,6 +10,8 @@ pub mod parser;
 pub mod presets;
 pub mod rune;
 pub mod scene;
+pub mod source;
+pub mod svg_render;
 
 #[cfg(test)]
 mod tests {
@@ -42,7 +44,10 @@ mod tests {
         (output, benches)
     }
 
-    fn assert_native_parity(project: &ir::GrimoireProject, name: &str) -> (String, Vec<String>) {
+    pub(super) fn assert_native_parity(
+        project: &ir::GrimoireProject,
+        name: &str,
+    ) -> (String, Vec<String>) {
         use std::process::Command;
         let interpreted = interp::interpret_project(project, 50_000);
         assert!(

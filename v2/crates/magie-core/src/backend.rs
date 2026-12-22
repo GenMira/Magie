@@ -1,4 +1,7 @@
-use crate::ir::{BinOp, ClassFile, Expr, GrimoireProject, MethodDef, PlaneKind, Stmt, UnaryOp};
+use crate::ir::{
+    BinOp, ClassFile, Expr, FieldDef, GrimoireProject, MethodDef, PlaneKind, Stmt, StructDef,
+    UnaryOp,
+};
 use crate::parser::{parse_stmt_block, parse_stmt_line};
 use std::collections::{HashMap, HashSet};
 
@@ -80,6 +83,53 @@ pub(crate) fn cacheable(project: &GrimoireProject, method: &MethodDef) -> bool {
                 "int" | "double" | "bool" | "string" | "char" | "err"
             ) || class(project, &name).is_some_and(|file| file.kind == PlaneKind::Enum)
         })
+}
+
+pub(crate) fn find_type<'a>(
+    project: &'a GrimoireProject,
+    cf: &ClassFile,
+    name: &str,
+) -> Option<&'a ClassFile> {
+    let qualified = |target: &str| {
+        let (package, name) = target.rsplit_once('.')?;
+        project
+            .files
+            .iter()
+            .find(|f| f.package == package && f.class_name == name)
+    };
+    if name.contains('.') {
+        return qualified(name);
+    }
+    project
+        .files
+        .iter()
+        .find(|f| f.package == cf.package && f.class_name == name)
+        .or_else(|| {
+            cf.imports
+                .iter()
+                .filter(|i| !i.is_stdlib)
+                .filter(|i| i.target.rsplit('.').next() == Some(name))
+                .find_map(|i| qualified(&i.target))
+        })
+        .or_else(|| project.files.iter().find(|f| f.class_name == name))
+}
+
+pub(crate) fn ancestors<'a>(project: &'a GrimoireProject, cf: &'a ClassFile) -> Vec<&'a ClassFile> {
+    let mut ancestors = Vec::new();
+    let mut seen = HashSet::from([(&cf.package, &cf.class_name)]);
+    let mut current = cf;
+    while let Some(parent) = current
+        .extends
+        .as_deref()
+        .and_then(|name| find_type(project, current, name))
+    {
+        if parent.kind != PlaneKind::Class || !seen.insert((&parent.package, &parent.class_name)) {
+            break;
+        }
+        ancestors.push(parent);
+        current = parent;
+    }
+    ancestors
 }
 
 pub(crate) fn class<'a>(project: &'a GrimoireProject, name: &str) -> Option<&'a ClassFile> {
@@ -194,6 +244,7 @@ pub(crate) struct Scope<'a> {
     pub receiver: Option<&'a str>,
     pub has_self: bool,
     pub locals: HashMap<String, String>,
+    package_aware: bool,
 }
 
 impl<'a> Scope<'a> {
@@ -209,7 +260,167 @@ impl<'a> Scope<'a> {
             receiver,
             has_self,
             locals: HashMap::new(),
+            package_aware: false,
         }
+    }
+
+    pub fn for_visibility(
+        project: &'a GrimoireProject,
+        file: &'a ClassFile,
+        has_self: bool,
+        receiver: Option<&'a str>,
+    ) -> Self {
+        let mut scope = Self::new(project, file, has_self, receiver);
+        scope.package_aware = true;
+        scope
+    }
+
+    pub fn type_name(&self, name: &str) -> String {
+        self.type_in(self.file, name)
+    }
+
+    fn type_in(&self, context: &ClassFile, name: &str) -> String {
+        if !self.package_aware {
+            return ty(name);
+        }
+        let name = name.split_whitespace().collect::<String>();
+        if let Some(parts) = tuple(&name) {
+            let parts = parts
+                .iter()
+                .map(|part| self.type_in(context, part))
+                .collect::<Vec<_>>();
+            return format!("({})", parts.join(","));
+        }
+        if let Some((kind, elem)) = collection(&name) {
+            return format!("{kind}<{}>", self.type_in(context, elem));
+        }
+        if let Some((owner, def)) = self.struct_type(context, &name) {
+            return format!("{}.{}.{}", owner.package, owner.class_name, def.name);
+        }
+        if let Some(class) = find_type(self.project, context, &name) {
+            return format!("{}.{}", class.package, class.class_name);
+        }
+        if name.contains('.') {
+            name
+        } else {
+            ty(&name)
+        }
+    }
+
+    fn struct_type(
+        &self,
+        context: &ClassFile,
+        name: &str,
+    ) -> Option<(&'a ClassFile, &'a StructDef)> {
+        if let Some((owner, name)) = name.rsplit_once('.') {
+            let owner = find_type(self.project, context, owner)?;
+            return Some((owner, owner.structs.iter().find(|def| def.name == name)?));
+        }
+        let member = |owner: &'a ClassFile| {
+            Some((owner, owner.structs.iter().find(|def| def.name == name)?))
+        };
+        let context = find_type(
+            self.project,
+            context,
+            &format!("{}.{}", context.package, context.class_name),
+        )?;
+        std::iter::once(context)
+            .chain(ancestors(self.project, context))
+            .find_map(member)
+            .or_else(|| {
+                find_type(self.project, context, name)
+                    .is_none()
+                    .then(|| self.project.files.iter().find_map(member))
+                    .flatten()
+            })
+    }
+
+    fn hierarchy(&self, name: &str) -> impl Iterator<Item = &'a ClassFile> {
+        let class = find_type(self.project, self.file, name);
+        class
+            .into_iter()
+            .flat_map(|class| std::iter::once(class).chain(ancestors(self.project, class)))
+    }
+
+    pub fn field_owner(&self, target: &str, name: &str) -> Option<(&'a ClassFile, &'a FieldDef)> {
+        self.hierarchy(target)
+            .find_map(|owner| Some((owner, owner.fields.iter().find(|field| field.name == name)?)))
+    }
+
+    pub fn method_owner(&self, target: &str, name: &str) -> Option<(&'a ClassFile, &'a MethodDef)> {
+        if self.package_aware {
+            self.hierarchy(target).find_map(|owner| {
+                Some((
+                    owner,
+                    owner.methods.iter().find(|method| method.name == name)?,
+                ))
+            })
+        } else {
+            method(self.project, target, name)
+        }
+    }
+
+    fn field_type(&self, target: &str, name: &str) -> Option<String> {
+        if !self.package_aware {
+            return field_type(self.project, target, name);
+        }
+        if let Some((owner, field)) = self.field_owner(target, name) {
+            return Some(self.type_in(owner, &field.ty));
+        }
+        let (owner, def) = self.struct_type(self.file, target)?;
+        let member = def.members.iter().find(|member| member.name == name)?;
+        Some(self.type_in(owner, &member.ty))
+    }
+
+    fn method_type(&self, target: &str, name: &str) -> Option<String> {
+        let (owner, method) = self.method_owner(target, name)?;
+        if self.package_aware {
+            if method.return_types.len() > 1 {
+                Some(self.type_in(owner, &format!("({})", method.return_types.join(","))))
+            } else {
+                Some(self.type_in(owner, &method.return_type))
+            }
+        } else {
+            Some(return_type(method))
+        }
+    }
+
+    fn common_type(&self, left: String, right: String) -> String {
+        if !self.package_aware {
+            return common_type(self.project, left, right);
+        }
+        if left == "nil" || left == right {
+            return right;
+        }
+        if right == "nil" {
+            return left;
+        }
+        if left == "double" || right == "double" {
+            return "double".into();
+        }
+        let right_chain: HashSet<_> = self
+            .hierarchy(&right)
+            .map(|c| (&c.package, &c.class_name))
+            .collect();
+        self.hierarchy(&left)
+            .find(|c| right_chain.contains(&(&c.package, &c.class_name)))
+            .map_or(left, |c| format!("{}.{}", c.package, c.class_name))
+    }
+
+    fn static_type(&self, expr: &Expr) -> Option<String> {
+        fn path(scope: &Scope<'_>, expr: &Expr) -> Option<String> {
+            match expr {
+                Expr::Var(name) if scope.var_type(name).is_none() => Some(name.clone()),
+                Expr::FieldAccess { object, field } => {
+                    Some(format!("{}.{field}", path(scope, object)?))
+                }
+                _ => None,
+            }
+        }
+        let path = path(self, expr)?;
+        path.rsplit_once('.')?;
+        let class = find_type(self.project, self.file, &path)?;
+        Some(format!("{}.{}", class.package, class.class_name))
     }
 
     pub fn is_self(&self, name: &str) -> bool {
@@ -218,11 +429,11 @@ impl<'a> Scope<'a> {
 
     pub fn var_type(&self, name: &str) -> Option<String> {
         if self.is_self(name) {
-            return Some(self.file.class_name.clone());
+            return Some(self.type_name(&self.file.class_name));
         }
         self.locals.get(name).cloned().or_else(|| {
             self.has_self
-                .then(|| field_type(self.project, &self.file.class_name, name))
+                .then(|| self.field_type(&self.type_name(&self.file.class_name), name))
                 .flatten()
         })
     }
@@ -235,21 +446,21 @@ impl<'a> Scope<'a> {
             Expr::BoolLit(_) => "bool".into(),
             Expr::StrLit(_) | Expr::InterpStr(_) => "string".into(),
             Expr::Nil => "nil".into(),
-            Expr::Var(name) => self.var_type(name).unwrap_or_else(|| ty(name)),
+            Expr::Var(name) => self.var_type(name).unwrap_or_else(|| self.type_name(name)),
             Expr::New {
                 class_name,
                 type_args,
                 ..
-            } if type_args.is_empty() => ty(class_name),
+            } if type_args.is_empty() => self.type_name(class_name),
             Expr::New {
                 class_name,
                 type_args,
                 ..
-            } => ty(&format!("{class_name}<{}>", type_args.join(","))),
+            } => self.type_name(&format!("{class_name}<{}>", type_args.join(","))),
             Expr::ListLit { elem_ty, items } => {
                 let elem = elem_ty
                     .as_ref()
-                    .map(|elem| ty(elem))
+                    .map(|elem| self.type_name(elem))
                     .or_else(|| {
                         expected
                             .and_then(collection)
@@ -259,17 +470,28 @@ impl<'a> Scope<'a> {
                         items
                             .iter()
                             .map(infer)
-                            .reduce(|a, b| common_type(self.project, a, b))
+                            .reduce(|a, b| self.common_type(a, b))
                     })
                     .unwrap_or_else(|| "int".into());
                 format!("List<{elem}>")
             }
             Expr::FieldAccess { object, field } => {
+                if self.package_aware {
+                    if let Some(ty) = self.static_type(expr) {
+                        return ty;
+                    }
+                }
                 let object_ty = infer(object);
-                if class(self.project, &object_ty).is_some_and(|f| f.kind == PlaneKind::Enum) {
+                let target = if self.package_aware {
+                    find_type(self.project, self.file, &object_ty)
+                } else {
+                    class(self.project, &object_ty)
+                };
+                if target.is_some_and(|f| f.kind == PlaneKind::Enum) {
                     object_ty
                 } else {
-                    field_type(self.project, &object_ty, field).unwrap_or_else(|| "int".into())
+                    self.field_type(&object_ty, field)
+                        .unwrap_or_else(|| "int".into())
                 }
             }
             Expr::Index { object, .. } => collection(&infer(object))
@@ -297,7 +519,7 @@ impl<'a> Scope<'a> {
                 if let Some(expected) = expected {
                     expected.into()
                 } else {
-                    common_type(self.project, infer(then_expr), infer(else_expr))
+                    self.common_type(infer(then_expr), infer(else_expr))
                 }
             }
             Expr::TryPropagate(inner) => {
@@ -306,8 +528,9 @@ impl<'a> Scope<'a> {
             Expr::Call { name, .. } => match name.as_str() {
                 "err" => "err".into(),
                 "println" => "void".into(),
-                _ => method(self.project, &self.file.class_name, name)
-                    .map_or_else(|| "int".into(), |(_, m)| return_type(m)),
+                _ => self
+                    .method_type(&self.type_name(&self.file.class_name), name)
+                    .unwrap_or_else(|| "int".into()),
             },
             Expr::MethodCall {
                 receiver,
@@ -317,7 +540,7 @@ impl<'a> Scope<'a> {
                 let recv = infer(receiver);
                 collection_method(&recv, member)
                     .map(|(ret, _)| ret)
-                    .or_else(|| method(self.project, &recv, member).map(|(_, m)| return_type(m)))
+                    .or_else(|| self.method_type(&recv, member))
                     .unwrap_or_else(|| "int".into())
             }
         }

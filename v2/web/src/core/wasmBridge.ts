@@ -2,10 +2,13 @@ import init, {
   build_class_scene_json,
   build_deployment_scene_json,
   check_project_json,
+  export_class_svg,
+  export_project_svg,
   format_methods_buffer_json,
   generate_project_c_code,
   get_project_presets_json,
   interpret_project_json,
+  parse_magie_svg_json,
   parse_methods_buffer_json,
   preview_line_tokens_json,
 } from '../wasm-pkg/magie_wasm';
@@ -19,6 +22,7 @@ import type {
   MethodDef,
   MethodsBufferParseResult,
   ProjectPreset,
+  SvgPayload,
 } from './types';
 
 let initialized = false;
@@ -102,6 +106,18 @@ export function formatMethodsBuffer(project: GrimoireProject, fileId: string): s
 
 export function buildDeploymentScene(project: GrimoireProject): DeploymentScene {
   return JSON.parse(build_deployment_scene_json(JSON.stringify(project))) as DeploymentScene;
+}
+
+export function exportProjectSvg(project: GrimoireProject, light: boolean): string {
+  return export_project_svg(JSON.stringify(project), light);
+}
+
+export function exportClassSvg(project: GrimoireProject, fileId: string, light: boolean): string {
+  return export_class_svg(JSON.stringify(project), fileId, light);
+}
+
+export function parseMagieSvg(svgText: string): SvgPayload {
+  return JSON.parse(parse_magie_svg_json(svgText)) as SvgPayload;
 }
 
 export function generateProjectCCode(project: GrimoireProject): string {

@@ -1299,7 +1299,10 @@ pub fn interpret_project(project: &GrimoireProject, mana_limit: usize) -> ExecRe
         let file = project
             .files
             .iter()
-            .find(|f| f.class_name == project.entry_class || f.is_entry)
+            .find(|f| f.class_name == project.entry_class && f.is_entry)
+            .or_else(|| {
+                project.files.iter().find(|f| f.class_name == project.entry_class || f.is_entry)
+            })
             .ok_or("エントリクラスが見つかりません")?;
         let main = file
             .methods

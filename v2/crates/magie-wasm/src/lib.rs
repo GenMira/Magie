@@ -7,6 +7,10 @@ use magie_core::layout::build_class_scene;
 use magie_core::parser::{format_methods_buffer, parse_methods_buffer};
 use magie_core::presets::builtin_project_presets;
 use magie_core::rune::{encode_word, try_encode_line_text, GlyphToken};
+use magie_core::svg_render::{
+    extract_svg_payload, render_class_scene_svg_with_payload,
+    render_deployment_scene_svg_with_payload,
+};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -39,6 +43,32 @@ pub fn build_deployment_scene_json(project_json: &str) -> Result<String, JsValue
     let proj = parse_project(project_json)?;
     let scene = build_deployment_scene(&proj);
     serde_json::to_string(&scene).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn export_project_svg(project_json: &str, light: bool) -> Result<String, JsValue> {
+    let project = parse_project(project_json)?;
+    if project.files.is_empty() {
+        return Err(JsValue::from_str("術式に描画できるクラスがありません"));
+    }
+    let scene = build_deployment_scene(&project);
+    render_deployment_scene_svg_with_payload(&scene, &project, light, None)
+        .map_err(|err| JsValue::from_str(&err))
+}
+
+#[wasm_bindgen]
+pub fn export_class_svg(project_json: &str, file_id: &str, light: bool) -> Result<String, JsValue> {
+    let project = parse_project(project_json)?;
+    let file = find_file(&project, file_id)?;
+    let scene = build_class_scene(&project, file_id);
+    render_class_scene_svg_with_payload(&scene, file, light, None)
+        .map_err(|err| JsValue::from_str(&err))
+}
+
+#[wasm_bindgen]
+pub fn parse_magie_svg_json(svg_text: &str) -> Result<String, JsValue> {
+    let payload = extract_svg_payload(svg_text).map_err(|err| JsValue::from_str(&err))?;
+    serde_json::to_string(&payload).map_err(|err| JsValue::from_str(&err.to_string()))
 }
 
 #[wasm_bindgen]

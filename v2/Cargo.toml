@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/magie-core",
+    "crates/magie-cli",
     "crates/magie-wasm",
     "crates/magie-runner",
 ]

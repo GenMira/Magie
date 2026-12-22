@@ -1,0 +1,83 @@
+{
+  "name": "magie-lang",
+  "displayName": "magie Language & Magic Circle",
+  "description": "Language support and live Magic Circle preview for magie.",
+  "version": "0.3.0",
+  "publisher": "magie",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:magie",
+    "onCommand:magie.openPreview",
+    "onCommand:magie.run",
+    "onCommand:magie.runInterp",
+    "onCommand:magie.exportSvg",
+    "onCommand:magie.restartLsp"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "magie",
+        "aliases": ["magie", "Magie"],
+        "extensions": [".magie"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "magie",
+        "scopeName": "source.magie",
+        "path": "./syntaxes/magie.tmLanguage.json",
+        "embeddedLanguages": { "meta.embedded.expression.magie": "magie" }
+      }
+    ],
+    "commands": [
+      {
+        "command": "magie.openPreview",
+        "title": "magie: 魔法陣プレビューを開く",
+        "category": "magie",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "magie.run",
+        "title": "magie: プロジェクトを実行",
+        "icon": "$(play)"
+      },
+      {
+        "command": "magie.runInterp",
+        "title": "magie: 契約検査インタプリタで実行 (--interp)"
+      },
+      {
+        "command": "magie.exportSvg",
+        "title": "magie: 魔法陣 SVG を書き出し"
+      },
+      {
+        "command": "magie.restartLsp",
+        "title": "magie: Language Server を再起動"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "magie.openPreview", "when": "resourceLangId == magie", "group": "navigation" },
+        { "command": "magie.run", "when": "resourceLangId == magie", "group": "navigation" }
+      ]
+    },
+    "configuration": {
+      "title": "magie",
+      "properties": {
+        "magie.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "magie 実行ファイルのパス。空欄の場合は自動で検索します。"
+        },
+        "magie.previewTheme": {
+          "type": "string",
+          "enum": ["auto", "dark", "light"],
+          "default": "auto",
+          "description": "魔法陣プレビューの配色。auto は VS Code の配色に従います。"
+        }
+      }
+    }
+  }
+}

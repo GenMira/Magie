@@ -118,6 +118,10 @@ pub struct ConstructorDef {
     pub params: Vec<ParamDef>,
     /// Statement lines inscribed along the Constructor circle ("小円")
     pub body: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_file: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line_map: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -148,6 +152,8 @@ pub struct MethodDef {
     pub return_types: Vec<String>,
     #[serde(default)]
     pub source_start_line: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_file: Option<String>,
     #[serde(default)]
     pub line_map: Vec<usize>,
     #[serde(default)]

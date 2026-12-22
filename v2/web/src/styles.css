@@ -154,6 +154,7 @@ button {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: visible;
 }
 
 .sidebar-section-head {
@@ -166,6 +167,7 @@ button {
   letter-spacing: 0.08em;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
+  overflow: visible;
 }
 
 .mini-btn {
@@ -177,7 +179,8 @@ button {
   cursor: pointer;
 }
 
-.mini-btn:hover {
+.mini-btn:hover,
+.explorer-create-wrap .mini-btn[aria-expanded='true'] {
   background: rgba(124, 232, 255, 0.22);
 }
 
@@ -373,6 +376,63 @@ button {
   flex: 1;
   position: relative;
   min-height: 0;
+  isolation: isolate;
+}
+
+.canvas-drop-overlay {
+  position: absolute;
+  inset: 10px;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: rgba(8, 17, 28, 0.76);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  z-index: 45;
+}
+
+.ide-toast {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--border-bright);
+  border-radius: 10px;
+  background: #101b29;
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  z-index: 46;
+}
+
+.ide-toast.error {
+  border-color: var(--danger);
+  background: #29151e;
+  color: #ffd5db;
+}
+
+.ide-toast button {
+  border: none;
+  padding: 1px 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ide-toast button:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .canvas-viewport {
@@ -960,16 +1020,18 @@ button {
   color: #fff6dc;
 }
 
-/* File dropdown menu in topbar */
-.file-menu-wrap {
+/* File and Explorer dropdown menus */
+.file-menu-wrap,
+.explorer-create-wrap {
   position: relative;
 }
 
-.file-dropdown {
+.file-dropdown,
+.explorer-create-dropdown {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 270px;
+  width: max-content;
   background: #0d121d;
   border: 1px solid var(--border-bright);
   border-radius: 9px;
@@ -979,6 +1041,15 @@ button {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.file-dropdown {
+  min-width: 270px;
+}
+
+.explorer-create-dropdown {
+  font-weight: 400;
+  letter-spacing: normal;
 }
 
 .menu-section-label {

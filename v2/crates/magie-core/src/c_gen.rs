@@ -1814,7 +1814,10 @@ pub fn generate_project_c(project: &GrimoireProject) -> String {
     out.push_str(&bodies);
     if let Some(file) = classes
         .iter()
-        .find(|file| file.class_name == project.entry_class || file.is_entry)
+        .find(|file| file.class_name == project.entry_class && file.is_entry)
+        .or_else(|| {
+            classes.iter().find(|file| file.class_name == project.entry_class || file.is_entry)
+        })
     {
         if let Some(main) = file.methods.iter().find(|m| m.name == "main") {
             let name = &file.class_name;

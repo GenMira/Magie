@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 #[derive(Debug, Clone, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Ident(String),
     Int(i64),
     Double(f64),
@@ -41,16 +41,16 @@ enum Tok {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum StringPart {
+pub(crate) enum StringPart {
     Literal(String),
     Expr(Vec<Token>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Token {
-    kind: Tok,
-    start: usize,
-    end: usize,
+pub(crate) struct Token {
+    pub(crate) kind: Tok,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
 
 struct Lexer<'a> {
@@ -107,9 +107,6 @@ impl<'a> Lexer<'a> {
             if self.eat("/*") {
                 if let Some(end) = self.rest().find("*/") {
                     self.pos += end + 2;
-                    if let Some(newline) = self.source[start..self.pos].find('\n') {
-                        return self.token(start + newline, Tok::Newline);
-                    }
                     continue;
                 }
                 self.take_while(|ch| ch != '\n');
@@ -254,7 +251,7 @@ impl<'a> Lexer<'a> {
     }
 }
 
-fn tokenize(source: &str) -> Vec<Token> {
+pub(crate) fn tokenize(source: &str) -> Vec<Token> {
     let mut lexer = Lexer { source, pos: 0 };
     let mut tokens = Vec::new();
     loop {
@@ -268,37 +265,39 @@ fn tokenize(source: &str) -> Vec<Token> {
 }
 
 #[derive(Debug)]
-struct ParseError {
-    at: usize,
-    message: String,
+pub(crate) struct ParseError {
+    pub(crate) at: usize,
+    pub(crate) message: String,
 }
 
-type Parsed<T> = Result<T, ParseError>;
+pub(crate) type Parsed<T> = Result<T, ParseError>;
 
-struct Parser<'a> {
+pub(crate) struct Parser<'a> {
     tokens: &'a [Token],
     known_types: &'a [String],
-    pos: usize,
+    pub(crate) pos: usize,
     ternaries: HashMap<usize, bool>,
     tries: Vec<usize>,
+    access_offsets: Option<HashMap<*const u8, usize>>,
     errors: Vec<ParseError>,
     recover: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(tokens: &'a [Token], known_types: &'a [String]) -> Self {
+    pub(crate) fn new(tokens: &'a [Token], known_types: &'a [String]) -> Self {
         Self {
             tokens,
             known_types,
             pos: 0,
             ternaries: HashMap::new(),
             tries: Vec::new(),
+            access_offsets: None,
             errors: Vec::new(),
             recover: false,
         }
     }
 
-    fn token(&self) -> &Token {
+    pub(crate) fn token(&self) -> &Token {
         &self.tokens[self.pos]
     }
 
@@ -308,11 +307,11 @@ impl<'a> Parser<'a> {
             .map_or(&Tok::Eof, |t| &t.kind)
     }
 
-    fn peek(&self) -> &Tok {
+    pub(crate) fn peek(&self) -> &Tok {
         &self.token().kind
     }
 
-    fn bump(&mut self) -> &Token {
+    pub(crate) fn bump(&mut self) -> &Token {
         let token = &self.tokens[self.pos];
         if token.kind != Tok::Eof {
             self.pos += 1;
@@ -320,7 +319,7 @@ impl<'a> Parser<'a> {
         token
     }
 
-    fn eat(&mut self, kind: Tok) -> bool {
+    pub(crate) fn eat(&mut self, kind: Tok) -> bool {
         if *self.peek() == kind {
             self.bump();
             true
@@ -329,7 +328,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn error(&self, message: impl Into<String>) -> ParseError {
+    pub(crate) fn error(&self, message: impl Into<String>) -> ParseError {
         ParseError {
             at: self.token().start,
             message: match self.peek() {
@@ -339,7 +338,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn expect(&mut self, kind: Tok) -> Parsed<()> {
+    pub(crate) fn expect(&mut self, kind: Tok) -> Parsed<()> {
         if self.eat(kind.clone()) {
             Ok(())
         } else {
@@ -347,11 +346,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn at_word(&self, word: &str) -> bool {
+    pub(crate) fn at_word(&self, word: &str) -> bool {
         matches!(self.peek(), Tok::Ident(s) if s == word)
     }
 
-    fn eat_word(&mut self, word: &str) -> bool {
+    pub(crate) fn eat_word(&mut self, word: &str) -> bool {
         if self.at_word(word) {
             self.bump();
             true
@@ -360,7 +359,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn ident(&mut self) -> Parsed<String> {
+    pub(crate) fn ident(&mut self) -> Parsed<String> {
         match self.peek() {
             Tok::Ident(s) if !reserved(s) => {
                 let name = s.clone();
@@ -371,11 +370,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn newlines(&mut self) {
+    pub(crate) fn newlines(&mut self) {
         while self.eat(Tok::Newline) {}
     }
 
-    fn separators(&mut self) {
+    pub(crate) fn separators(&mut self) {
         while self.eat(Tok::Newline) || self.eat(Tok::Semi) {}
     }
 
@@ -391,12 +390,17 @@ impl<'a> Parser<'a> {
         Ok(args)
     }
 
-    fn ty(&mut self) -> Parsed<String> {
+    pub(crate) fn qualified_name(&mut self) -> Parsed<String> {
         let mut name = self.ident()?;
         while self.eat(Tok::Dot) {
             name.push('.');
             name.push_str(&self.ident()?);
         }
+        Ok(name)
+    }
+
+    pub(crate) fn ty(&mut self) -> Parsed<String> {
+        let mut name = self.qualified_name()?;
         let args = self.type_args()?;
         if !args.is_empty() {
             write!(name, "<{}>", args.join(", ")).unwrap();
@@ -553,24 +557,33 @@ impl<'a> Parser<'a> {
             Tok::SlashAssign => Some(BinOp::Div),
             _ => return Ok(Stmt::ExprStmt(lhs)),
         };
-        let target = match &lhs {
-            Expr::Var(name) => LValue::Var(name.clone()),
-            Expr::FieldAccess { object, field } => LValue::Field(object.clone(), field.clone()),
-            Expr::Index { object, index } => LValue::Index(object.clone(), index.clone()),
-            _ => return Err(self.error("Invalid assignment target")),
-        };
         self.bump();
         let rhs = self.expr()?;
-        let expr = if let Some(op) = op {
-            Expr::Binary {
+        let (place, expr) = if let Some(op) = op {
+            // The original left expression retains its source positions for diagnostics.
+            let place = lhs.clone();
+            let expr = Expr::Binary {
                 op,
                 left: Box::new(lhs),
                 right: Box::new(rhs),
-            }
+            };
+            (place, expr)
         } else {
-            rhs
+            (lhs, rhs)
+        };
+        let target = match place {
+            Expr::Var(name) => LValue::Var(name),
+            Expr::FieldAccess { object, field } => LValue::Field(object, field),
+            Expr::Index { object, index } => LValue::Index(object, index),
+            _ => return Err(self.error("Invalid assignment target")),
         };
         Ok(Stmt::Assign { target, expr })
+    }
+
+    fn record_access(&mut self, name: &str, at: usize) {
+        if let Some(offsets) = &mut self.access_offsets {
+            offsets.insert(name.as_ptr(), at);
+        }
     }
 
     fn at_stmt_end(&self) -> bool {
@@ -872,7 +885,7 @@ impl<'a> Parser<'a> {
         Ok(values)
     }
 
-    fn expr(&mut self) -> Parsed<Expr> {
+    pub(crate) fn expr(&mut self) -> Parsed<Expr> {
         let cond = self.binary(1)?;
         if self.eat(Tok::Question) {
             let then_expr = self.expr()?;
@@ -935,10 +948,12 @@ impl<'a> Parser<'a> {
             return is_ternary;
         }
         let tries = self.tries.len();
+        let access_offsets = self.access_offsets.take();
         self.bump();
         let is_ternary = self.expr().is_ok() && *self.peek() == Tok::Colon;
         self.pos = question;
         self.tries.truncate(tries);
+        self.access_offsets = access_offsets;
         self.ternaries.insert(question, is_ternary);
         is_ternary
     }
@@ -968,7 +983,9 @@ impl<'a> Parser<'a> {
                 }
                 Tok::Dot => {
                     self.bump();
+                    let at = self.token().start;
                     let member = self.ident()?;
+                    self.record_access(&member, at);
                     if self.eat(Tok::LParen) {
                         let args = self.delimited_exprs(Tok::RParen)?;
                         Expr::MethodCall {
@@ -1041,7 +1058,15 @@ impl<'a> Parser<'a> {
                         StringPart::Literal(s) => InterpPart::Literal(s.clone()),
                         StringPart::Expr(tokens) => {
                             let mut p = Parser::new(tokens, self.known_types);
+                            if self.access_offsets.is_some() {
+                                p.access_offsets = Some(HashMap::new());
+                            }
                             let expr = p.complete_expr()?;
+                            if let (Some(offsets), Some(inner)) =
+                                (&mut self.access_offsets, p.access_offsets)
+                            {
+                                offsets.extend(inner);
+                            }
                             self.tries.extend(p.tries);
                             InterpPart::Expr(expr)
                         }
@@ -1077,7 +1102,7 @@ impl<'a> Parser<'a> {
                 }
                 "new" => {
                     self.bump();
-                    let class_name = self.ident()?;
+                    let class_name = self.qualified_name()?;
                     let type_args = self.type_args()?;
                     self.expect(Tok::LParen)?;
                     let args = self.delimited_exprs(Tok::RParen)?;
@@ -1088,6 +1113,7 @@ impl<'a> Parser<'a> {
                     })
                 }
                 _ => {
+                    let at = token.start;
                     let name = self.ident()?;
                     if name == "List" && *self.peek() == Tok::Binary(BinOp::Lt) {
                         let start = self.pos;
@@ -1101,6 +1127,7 @@ impl<'a> Parser<'a> {
                         }
                         self.pos = start;
                     }
+                    self.record_access(&name, at);
                     if self.eat(Tok::LParen) {
                         Ok(Expr::Call {
                             name,
@@ -1137,6 +1164,15 @@ fn reserved(word: &str) -> bool {
             | "false"
             | "nil"
             | "new"
+            | "class"
+            | "interface"
+            | "enum"
+            | "struct"
+            | "invariant"
+            | "package"
+            | "import"
+            | "extends"
+            | "implements"
     )
 }
 
@@ -1171,13 +1207,29 @@ pub fn parse_expr_text(src: &str, known_types: &[String]) -> Result<Expr, String
 pub(crate) struct BodyAnalysis {
     pub errors: Vec<MethodLineError>,
     pub tries: Vec<(usize, Option<usize>)>,
+    pub statements: Vec<Stmt>,
+    access_locations: HashMap<*const u8, (usize, Option<usize>)>,
+}
+
+impl BodyAnalysis {
+    pub(crate) fn access_location(&self, name: &str) -> Option<(usize, Option<usize>)> {
+        self.access_locations.get(&name.as_ptr()).copied()
+    }
 }
 
 pub(crate) fn analyze_method_body(method: &MethodDef, known_types: &[String]) -> BodyAnalysis {
-    // A single body entry can span several physical lines in an expression-bodied method.
+    analyze_body(&method.id, &method.body, &method.line_map, known_types)
+}
+
+pub(crate) fn analyze_body(
+    id: &str,
+    body: &[String],
+    line_map: &[usize],
+    known_types: &[String],
+) -> BodyAnalysis {
+    // An expression body or an inline block comment can span several physical lines.
     let mut source = String::new();
-    let starts: Vec<_> = method
-        .body
+    let starts: Vec<_> = body
         .iter()
         .map(|line| {
             let start = source.len();
@@ -1190,8 +1242,7 @@ pub(crate) fn analyze_method_body(method: &MethodDef, known_types: &[String]) ->
         let idx = starts
             .partition_point(|&start| start <= at)
             .saturating_sub(1);
-        let line = method
-            .line_map
+        let line = line_map
             .get(idx)
             .copied()
             .filter(|&line| line != 0)
@@ -1206,9 +1257,11 @@ pub(crate) fn analyze_method_body(method: &MethodDef, known_types: &[String]) ->
     let tokens = tokenize(&source);
     let mut parser = Parser::new(&tokens, known_types);
     parser.recover = true;
-    if let Err(error) = parser.statements(false, false) {
+    parser.access_offsets = Some(HashMap::new());
+    let statements = parser.statements(false, false).unwrap_or_else(|error| {
         parser.errors.push(error);
-    }
+        Vec::new()
+    });
     let mut seen = HashSet::new();
     let errors = parser
         .errors
@@ -1221,14 +1274,27 @@ pub(crate) fn analyze_method_body(method: &MethodDef, known_types: &[String]) ->
             Some(MethodLineError {
                 line: line.unwrap_or(idx + 1),
                 body_index: idx,
-                zone_id: format!("{}:L{}", method.id, idx + 1),
-                text: method.body.get(idx).cloned().unwrap_or_default(),
+                zone_id: format!("{id}:L{}", idx + 1),
+                text: body.get(idx).cloned().unwrap_or_default(),
                 message: error.message,
             })
         })
         .collect();
     let tries = parser.tries.into_iter().map(location).collect();
-    BodyAnalysis { errors, tries }
+    // The statement AST owns the name allocations used as keys. Addresses distinguish
+    // repeated members on the same line and remain valid when the AST is moved.
+    let access_locations = parser
+        .access_offsets
+        .unwrap()
+        .into_iter()
+        .map(|(key, at)| (key, location(at)))
+        .collect();
+    BodyAnalysis {
+        errors,
+        tries,
+        statements,
+        access_locations,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1237,20 +1303,20 @@ pub struct MethodsBufferParseResult {
     pub errors: Vec<MethodLineError>,
 }
 
-struct SourceLines<'a> {
+pub(crate) struct SourceLines<'a> {
     source: &'a str,
     starts: Vec<usize>,
 }
 
 impl<'a> SourceLines<'a> {
-    fn new(source: &'a str) -> Self {
+    pub(crate) fn new(source: &'a str) -> Self {
         let starts = std::iter::once(0)
             .chain(source.match_indices('\n').map(|(i, _)| i + 1))
             .collect();
         Self { source, starts }
     }
 
-    fn line(&self, offset: usize) -> usize {
+    pub(crate) fn line(&self, offset: usize) -> usize {
         self.starts.partition_point(|&start| start <= offset)
     }
 
@@ -1270,40 +1336,27 @@ impl<'a> SourceLines<'a> {
         }
     }
 
-    fn block_body(&self, tokens: &[Token]) -> (Vec<String>, Vec<usize>) {
-        let mut spans: Vec<(usize, usize, usize)> = Vec::new();
-        for token in tokens.iter().filter(|t| t.kind != Tok::Newline) {
-            let first = self.line(token.start);
-            let last = self.line(token.end.saturating_sub(1));
-            for line in first..=last {
-                let start = token.start.max(self.starts[line - 1]);
-                let end = token
-                    .end
-                    .min(self.starts.get(line).copied().unwrap_or(self.source.len()));
-                if let Some(span) = spans.last_mut().filter(|span| span.0 == line) {
-                    span.2 = end;
-                } else {
-                    spans.push((line, start, end));
-                }
-            }
-        }
-        spans
-            .into_iter()
-            .filter_map(|(line, start, end)| {
-                let text = self.source[start..end].trim();
-                (!text.is_empty()).then(|| (text.to_owned(), line))
+    pub(crate) fn block_body(&self, tokens: &[Token]) -> (Vec<String>, Vec<usize>) {
+        tokens
+            .split(|token| token.kind == Tok::Newline)
+            .filter_map(|line| {
+                let (first, last) = (line.first()?, line.last()?);
+                Some((
+                    self.source[first.start..last.end].trim().to_owned(),
+                    self.line(first.start),
+                ))
             })
             .unzip()
     }
 }
 
 impl Parser<'_> {
-    fn header(
+    pub(crate) fn header(
         &mut self,
-        class_name: &str,
+        class_name: Option<&str>,
         kind: PlaneKind,
         source: &SourceLines<'_>,
-    ) -> Parsed<MethodDef> {
+    ) -> Parsed<(MethodDef, Option<String>)> {
         let mut annotations = Vec::new();
         while self.eat(Tok::At) {
             let Tok::Ident(name) = self.peek() else {
@@ -1324,13 +1377,13 @@ impl Parser<'_> {
         if !self.eat_word("func") {
             return Err(self.error("Expected 'func'"));
         }
-        let receiver_name = if self.eat(Tok::LParen) {
+        let (receiver_name, receiver_type) = if self.eat(Tok::LParen) {
             if kind == PlaneKind::Interface {
                 return Err(self.error("Interface methods omit the receiver"));
             }
             let at = self.token().start;
             let ty = self.ty()?;
-            if ty != class_name {
+            if let Some(class_name) = class_name.filter(|&name| name != ty) {
                 return Err(ParseError {
                     at,
                     message: format!("Expected receiver type {class_name}, found {ty}"),
@@ -1338,27 +1391,13 @@ impl Parser<'_> {
             }
             let recv = self.ident()?;
             self.expect(Tok::RParen)?;
-            Some(recv)
+            (Some(recv), Some(ty))
         } else {
-            None
+            (None, None)
         };
         let name = self.ident()?;
         self.expect(Tok::LParen)?;
-        let mut params = Vec::new();
-        self.newlines();
-        while *self.peek() != Tok::RParen {
-            let ty = self.ty()?;
-            params.push(ParamDef {
-                name: self.ident()?,
-                ty,
-            });
-            self.newlines();
-            if !self.eat(Tok::Comma) {
-                break;
-            }
-            self.newlines();
-        }
-        self.expect(Tok::RParen)?;
+        let params = self.params()?;
 
         let return_types = if self.eat(Tok::LParen) {
             let mut types = vec![self.ty()?];
@@ -1380,22 +1419,46 @@ impl Parser<'_> {
             types => format!("({})", types.join(", ")),
         };
         let is_static = receiver_name.is_none() && kind != PlaneKind::Interface;
-        Ok(MethodDef {
-            id: format!("m:{name}"),
-            name,
-            return_type,
-            params,
-            visibility,
-            is_static,
-            body: Vec::new(),
-            receiver_name,
-            annotations,
-            is_expr_body: false,
-            return_types,
-            source_start_line,
-            line_map: Vec::new(),
-            parse_errors: Vec::new(),
-        })
+        Ok((
+            MethodDef {
+                id: format!("m:{name}"),
+                name,
+                return_type,
+                params,
+                visibility,
+                is_static,
+                body: Vec::new(),
+                receiver_name,
+                annotations,
+                is_expr_body: false,
+                return_types,
+                source_start_line,
+                origin_file: None,
+                line_map: Vec::new(),
+                parse_errors: Vec::new(),
+            },
+            receiver_type,
+        ))
+    }
+
+    pub(crate) fn params(&mut self) -> Parsed<Vec<ParamDef>> {
+        let mut params = Vec::new();
+        self.newlines();
+        while *self.peek() != Tok::RParen {
+            let ty = self.ty()?;
+            params.push(ParamDef {
+                name: self.ident()?,
+                ty,
+            });
+            self.newlines();
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+            self.newlines();
+        }
+        self.expect(Tok::RParen)?;
+
+        Ok(params)
     }
 
     fn at_header(&self, source: &SourceLines<'_>) -> bool {
@@ -1429,8 +1492,8 @@ pub fn parse_methods_buffer(
     parser.separators();
     while *parser.peek() != Tok::Eof {
         let start = parser.pos;
-        let mut method = match parser.header(class_name, plane_kind, &source) {
-            Ok(method) => method,
+        let mut method = match parser.header(Some(class_name), plane_kind, &source) {
+            Ok((method, _)) => method,
             Err(mut error) => {
                 if parser.pos > start && (parser.at_header(&source) || *parser.peek() == Tok::Eof) {
                     // Point an incomplete signature at its last token when the next
@@ -1647,36 +1710,42 @@ pub fn format_methods_buffer(cf: &ClassFile) -> String {
                 }
             }
             source.push_str(" {\n");
-            // Stored Monaco lines are trimmed. Use lexical braces to recover their indentation.
-            let joined = method.body.join("\n");
-            let tokens = tokenize(&joined);
-            let lines = SourceLines::new(&joined);
-            let mut depth: usize = 1;
-            let mut tokens = tokens.iter().peekable();
-            for (i, line) in joined.lines().enumerate() {
-                let end = lines.starts.get(i + 1).copied().unwrap_or(joined.len());
-                let closes_block = tokens
-                    .peek()
-                    .is_some_and(|t| t.start < end && t.kind == Tok::RBrace);
-                if !line.trim().is_empty() {
-                    let depth = depth.saturating_sub(usize::from(closes_block)).max(1);
-                    writeln!(source, "{}{}", "    ".repeat(depth), line.trim()).unwrap();
-                } else {
-                    source.push('\n');
-                }
-                while let Some(token) = tokens.next_if(|t| t.start < end) {
-                    match token.kind {
-                        Tok::LBrace => depth += 1,
-                        Tok::RBrace => depth = depth.saturating_sub(1),
-                        _ => {}
-                    }
-                }
-            }
+            source.push_str(&format_body(&method.body));
             source.push('}');
             source
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+pub(crate) fn format_body(body: &[String]) -> String {
+    let mut out = String::new();
+    // Stored Monaco lines are trimmed. Use lexical braces to recover their indentation.
+    let joined = body.join("\n");
+    let tokens = tokenize(&joined);
+    let lines = SourceLines::new(&joined);
+    let mut depth: usize = 1;
+    let mut tokens = tokens.iter().peekable();
+    for (i, line) in joined.lines().enumerate() {
+        let end = lines.starts.get(i + 1).copied().unwrap_or(joined.len());
+        let closes_block = tokens
+            .peek()
+            .is_some_and(|t| t.start < end && t.kind == Tok::RBrace);
+        if !line.trim().is_empty() {
+            let depth = depth.saturating_sub(usize::from(closes_block)).max(1);
+            writeln!(out, "{}{}", "    ".repeat(depth), line.trim()).unwrap();
+        } else {
+            out.push('\n');
+        }
+        while let Some(token) = tokens.next_if(|t| t.start < end) {
+            match token.kind {
+                Tok::LBrace => depth += 1,
+                Tok::RBrace => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 pub(crate) enum LineFragment {
