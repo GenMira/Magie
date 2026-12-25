@@ -834,7 +834,9 @@ fn discover_sources(dir: &Path, paths: &mut Vec<PathBuf>) -> Result<(), String> 
         if kind.is_dir() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if !name.starts_with('.') && !matches!(name.as_ref(), "target" | "node_modules") {
+            if !name.starts_with('.')
+                && !matches!(name.as_ref(), "target" | "node_modules" | "dist")
+            {
                 discover_sources(&path, paths)?;
             }
         } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "magie") {
@@ -1225,7 +1227,7 @@ func main() int => 0
     fn loads_one_file_or_a_sorted_directory_tree() {
         let dir = std::env::temp_dir().join(format!("magie_sources_{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        for sub in ["nested", ".git", "node_modules", "target"] {
+        for sub in ["nested", ".git", "node_modules", "target", "dist"] {
             fs::create_dir_all(dir.join(sub)).unwrap();
             fs::write(dir.join(sub).join("Z.magie"), "class Z {}").unwrap();
         }

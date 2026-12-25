@@ -212,7 +212,7 @@ fn workspace_diagnostics_symbols_and_live_preview() {
     ] {
         fs::write(root.join(name), source).unwrap();
     }
-    for name in [".git", ".hidden", "target", "node_modules"] {
+    for name in [".git", ".hidden", "target", "node_modules", "dist"] {
         fs::create_dir(root.join(name)).unwrap();
         fs::write(root.join(name).join("Broken.magie"), "broken").unwrap();
     }
@@ -370,6 +370,52 @@ fn workspace_diagnostics_symbols_and_live_preview() {
     assert!(deploy["svg"].as_str().unwrap().contains("<svg"));
     let default_deploy = client.request("magie/renderSvg", json!({ "uri": main }));
     assert_eq!(default_deploy["mode"], "deploy");
+    client.shutdown();
+}
+
+#[test]
+fn example_projects_isolate_diagnostics_and_deploy_previews() {
+    let temp = TestDir::new("examples");
+    let root = &temp.0;
+    let source = "package app;\nclass Main {}\n";
+    let sibling = "package app;\nclass Main {}\nclass SiblingOnly {}\n";
+    for (name, text) in [
+        ("examples/a/Main.magie", source),
+        ("examples/b/Main.magie", sibling),
+        ("web/dist/examples/a/Main.magie", source),
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    fs::write(root.join("examples/manifest.json"), "{}").unwrap();
+
+    let a = uri(&root.join("examples/a/Main.magie"));
+    let b = uri(&root.join("examples/b/Main.magie"));
+    let mut client = Client::start();
+    client.request("initialize", json!({ "rootUri": uri(root) }));
+    client.open(&a, source);
+    assert_eq!(latest_diagnostics(&client.diagnostics(), &a), &json!([]));
+
+    let deploy = json!({ "uri": a, "mode": "deploy" });
+    let preview = client.request("magie/renderSvg", deploy.clone());
+    assert_eq!(preview["title"], "a (deploy)");
+    assert_eq!(preview["errorCount"], 0);
+    let svg = preview["svg"].as_str().unwrap();
+    assert!(svg.contains("<title>Main</title>"));
+    assert!(!svg.contains("SiblingOnly"));
+
+    client.open(&b, &format!("{sibling}broken\n"));
+    assert_eq!(
+        latest_diagnostics(&client.diagnostics(), &b)[0]["severity"],
+        1
+    );
+
+    client.change(&a, source);
+    let diagnostics = client.diagnostics();
+    assert_eq!(latest_diagnostics(&diagnostics, &a), &json!([]));
+    assert_eq!(latest_diagnostics(&diagnostics, &b), &json!([]));
+    assert_eq!(client.request("magie/renderSvg", deploy), preview);
     client.shutdown();
 }
 

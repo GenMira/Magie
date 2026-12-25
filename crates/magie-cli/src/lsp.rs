@@ -347,18 +347,19 @@ impl Server {
     }
 
     fn analyze(&self, target: &Path) -> Workspace {
-        let root = self
-            .root_dir
-            .as_deref()
-            .or_else(|| target.parent())
-            .unwrap_or(target);
+        let root = resolve_project_root(self.root_dir.as_deref(), target);
         let mut paths = Vec::new();
         discover_sources(root, &mut paths);
         if is_magie(target) {
             paths.push(target.to_owned());
         }
 
-        let mut files = self.open_docs.clone();
+        let mut files: HashMap<_, _> = self
+            .open_docs
+            .iter()
+            .filter(|(path, _)| path.as_path() == target || path.starts_with(root))
+            .map(|(path, text)| (path.clone(), text.clone()))
+            .collect();
         for path in paths {
             if let std::collections::hash_map::Entry::Vacant(entry) = files.entry(path) {
                 if let Ok(text) = fs::read_to_string(entry.key()) {
@@ -577,6 +578,21 @@ fn is_magie(path: &Path) -> bool {
         .is_some_and(|extension| extension == "magie")
 }
 
+fn resolve_project_root<'a>(workspace_root: Option<&'a Path>, target: &'a Path) -> &'a Path {
+    for dir in target.ancestors().skip(1) {
+        if workspace_root.is_some_and(|root| dir == root || !dir.starts_with(root)) {
+            break;
+        }
+        if dir
+            .parent()
+            .is_some_and(|parent| parent.join("manifest.json").is_file())
+        {
+            return dir;
+        }
+    }
+    workspace_root.or_else(|| target.parent()).unwrap_or(target)
+}
+
 fn discover_sources(root: &Path, paths: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -589,7 +605,9 @@ fn discover_sources(root: &Path, paths: &mut Vec<PathBuf>) {
         if kind.is_dir() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if !name.starts_with('.') && !matches!(name.as_ref(), "target" | "node_modules") {
+            if !name.starts_with('.')
+                && !matches!(name.as_ref(), "target" | "node_modules" | "dist")
+            {
                 discover_sources(&path, paths);
             }
         } else if kind.is_file() && is_magie(&path) {
