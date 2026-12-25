@@ -449,6 +449,36 @@ button {
   display: block;
 }
 
+@keyframes magie-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes magie-spin-ccw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+.magie-spin-cw {
+  animation: magie-spin-cw 60s linear infinite;
+}
+
+.magie-spin-ccw {
+  animation: magie-spin-ccw 60s linear infinite;
+}
+
+.magie-spin-cw,
+.magie-spin-ccw {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+  will-change: transform;
+}
+
+.magie-anim-paused .magie-spin-cw,
+.magie-anim-paused .magie-spin-ccw {
+  animation-play-state: paused !important;
+}
+
 .canvas-hud {
   position: absolute;
   left: 12px;

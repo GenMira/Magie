@@ -44,7 +44,7 @@ export function parseStandaloneSvg(svgText: string): { viewBox: string; inner: s
   }
 }
 
-function resolvePublicAssetUrl(assetPath: string): string {
+export function resolvePublicAssetUrl(assetPath: string): string {
   if (/^(?:https?:|data:|blob:)/i.test(assetPath)) {
     return assetPath;
   }

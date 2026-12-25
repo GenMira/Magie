@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import type { ResolvedClassAnimation } from '../core/animationConfig';
 import type { GlyphEntry, GlyphPack } from '../core/glyphPack';
 import type { ClassScene, DrawCmd, GlyphToken } from '../core/types';
 import { ui } from '../i18n';
@@ -10,6 +11,7 @@ export interface HoverTipInfo {
 
 interface SkimaCircleRendererProps {
   scene: ClassScene;
+  animation?: ResolvedClassAnimation;
   glyphPack: GlyphPack;
   inkTheme: 'dark' | 'light';
   selectedZoneId: string | null;
@@ -113,8 +115,132 @@ export function renderHatchedTicks(cx: number, cy: number, r: number, count: num
   return ticks.join(' ');
 }
 
+interface Spin {
+  cx: number;
+  cy: number;
+  degPerSec: number;
+  dataAnim: string;
+}
+
+function isSpinActive(degPerSec: number): boolean {
+  return Number.isFinite(degPerSec) && Math.abs(degPerSec) >= 0.001;
+}
+
+export function SpinGroup({ cx, cy, degPerSec, dataAnim, children }: React.PropsWithChildren<Spin>) {
+  if (!isSpinActive(degPerSec)) return <>{children}</>;
+
+  return (
+    <g transform={`translate(${cx.toFixed(2)}, ${cy.toFixed(2)})`}>
+      <g
+        className={degPerSec > 0 ? 'magie-spin-cw' : 'magie-spin-ccw'}
+        data-anim={dataAnim}
+        style={{ animationDuration: `${(360 / Math.abs(degPerSec)).toFixed(3)}s` }}
+      >
+        <g transform={`translate(${(-cx).toFixed(2)}, ${(-cy).toFixed(2)})`}>
+          {children}
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function hexagramTriangle(id: string): 'hexagram-down' | 'hexagram-up' | undefined {
+  if (id.startsWith('hex:down:') || /^hex:vertex:[0-2]$/.test(id)) return 'hexagram-down';
+  if (id.startsWith('hex:up:') || /^hex:vertex:[3-5]$/.test(id)) return 'hexagram-up';
+}
+
+function isConstructorCommand(cmd: DrawCmd): boolean {
+  return cmd.cmd === 'constructor_circle' || cmd.id.startsWith('ctor:')
+    || cmd.id.startsWith('ctor_sep:') || cmd.id.startsWith('ctor_slot:');
+}
+
+function isOuterMethodRingCommand(cmd: DrawCmd): boolean {
+  return (
+    cmd.cmd === 'rim_medallion' ||
+    cmd.id.startsWith('outer:') ||
+    cmd.id.startsWith('m_sep_') ||
+    cmd.id.startsWith('m_hdr:') ||
+    cmd.id.startsWith('m_slot:')
+  );
+}
+
+function renderClassCommands(
+  { commands, center_x: cx, center_y: cy }: ClassScene,
+  animation: ResolvedClassAnimation | undefined,
+  renderCommand: (cmd: DrawCmd) => React.ReactNode,
+): React.ReactNode[] {
+  if (!animation?.enabled) return commands.map(renderCommand);
+
+  const animated = new Map<DrawCmd, React.ReactElement | null>();
+  const addSpin = (group: DrawCmd[], spin: Spin, anchor = group[0]) => {
+    if (!anchor || !isSpinActive(spin.degPerSec)) return;
+    for (const cmd of group) animated.set(cmd, null);
+    animated.set(anchor, <SpinGroup key={anchor.id} {...spin}>{group.map(renderCommand)}</SpinGroup>);
+  };
+
+  addSpin(commands.filter(isOuterMethodRingCommand), {
+    cx,
+    cy,
+    degPerSec: animation.outerRingDegPerSec,
+    dataAnim: 'outer-ring',
+  });
+
+  const { hexagramDownDegPerSec, hexagramUpDegPerSec, constructorSpinDegPerSec } = animation;
+  if (hexagramDownDegPerSec === hexagramUpDegPerSec) {
+    addSpin(
+      commands.filter(({ id }) => hexagramTriangle(id) || id.startsWith('hex:inter:')),
+      { cx, cy, degPerSec: hexagramDownDegPerSec, dataAnim: 'hexagram' },
+    );
+  } else {
+    // The vertices paint after both triangles and the intersections. Spin each contiguous run in place.
+    for (let i = 0; i < commands.length; i++) {
+      const triangle = hexagramTriangle(commands[i].id);
+      if (!triangle) continue;
+      const start = i;
+      while (i + 1 < commands.length && hexagramTriangle(commands[i + 1].id) === triangle) i++;
+      addSpin(commands.slice(start, i + 1), {
+        cx,
+        cy,
+        degPerSec: triangle === 'hexagram-down' ? hexagramDownDegPerSec : hexagramUpDegPerSec,
+        dataAnim: triangle,
+      });
+    }
+  }
+
+  const ctor = commands.find((cmd) => cmd.cmd === 'constructor_circle');
+  if (ctor) {
+    addSpin(commands.filter(isConstructorCommand), {
+      cx: ctor.cx,
+      cy: ctor.cy,
+      degPerSec: constructorSpinDegPerSec,
+      dataAnim: 'constructor',
+    }, ctor);
+  }
+
+  return commands.map((cmd) => {
+    const layer = animated.get(cmd);
+    if (layer !== undefined) return layer;
+    if (cmd.cmd === 'core_emblem' && isSpinActive(animation.coreEmblemDegPerSec)) {
+      return (
+        <SpinGroup key={cmd.id} cx={cmd.cx} cy={cmd.cy} degPerSec={animation.coreEmblemDegPerSec} dataAnim="core-emblem">
+          {renderCommand(cmd)}
+        </SpinGroup>
+      );
+    }
+    if (cmd.cmd === 'moon_struct' && isSpinActive(animation.moonSpinDegPerSec)) {
+      return (
+        <SpinGroup key={cmd.id} cx={cmd.cx} cy={cmd.cy} degPerSec={animation.moonSpinDegPerSec} dataAnim="moon-struct">
+          {renderCommand(cmd)}
+        </SpinGroup>
+      );
+    }
+    return renderCommand(cmd);
+  });
+}
+
 export interface ClassSceneContentProps {
   scene: ClassScene;
+  animation?: ResolvedClassAnimation;
   glyphPack: GlyphPack;
   inkTheme: 'dark' | 'light';
   selectedZoneId: string | null;
@@ -129,6 +255,7 @@ export interface ClassSceneContentProps {
 export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
   ({
     scene,
+    animation,
     glyphPack,
     inkTheme,
     selectedZoneId,
@@ -423,9 +550,7 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
     );
   };
 
-  return (
-    <g pointerEvents={interactive ? undefined : 'none'}>
-      {scene.commands.map((cmd) => {
+  const renderCommand = (cmd: DrawCmd) => {
             switch (cmd.cmd) {
               case 'ring': {
                 const c = zoneColor(cmd.zone_id, ink);
@@ -824,7 +949,7 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
                   >
                     <circle cx={cmd.cx} cy={cmd.cy} r={cmd.r} fill={discFill} stroke="currentColor" strokeWidth={2.0} />
                     <circle cx={cmd.cx} cy={cmd.cy} r={cmd.r - 5} fill="none" stroke="currentColor" strokeWidth={0.9} />
-                    {/* Crescent Moon emblem inside the Moon Struct medallion ("副円の月") */}
+                    {/* Crescent Moon emblem inside the Moon Struct medallion */}
                     <path
                       d={`M ${cmd.cx + cmd.r * 0.28} ${cmd.cy - cmd.r * 0.62} A ${cmd.r * 0.65} ${cmd.r * 0.65} 0 1 1 ${cmd.cx + cmd.r * 0.28} ${cmd.cy + cmd.r * 0.62} A ${cmd.r * 0.50} ${cmd.r * 0.50} 0 1 0 ${cmd.cx + cmd.r * 0.28} ${cmd.cy - cmd.r * 0.62} Z`}
                       fill="currentColor"
@@ -1046,13 +1171,18 @@ export const ClassSceneContent: React.FC<ClassSceneContentProps> = React.memo(
               default:
                 return null;
             }
-      })}
+  };
+
+  return (
+    <g pointerEvents={interactive ? undefined : 'none'}>
+      {renderClassCommands(scene, animation, renderCommand)}
     </g>
   );
 });
 
 export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
   scene,
+  animation,
   glyphPack,
   inkTheme,
   selectedZoneId,
@@ -1143,6 +1273,7 @@ export const SkimaCircleRenderer: React.FC<SkimaCircleRendererProps> = ({
           <g data-export-root="true">
             <ClassSceneContent
               scene={scene}
+              animation={animation}
               glyphPack={glyphPack}
               inkTheme={inkTheme}
               selectedZoneId={selectedZoneId}

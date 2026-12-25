@@ -4,6 +4,7 @@ import { EditorTabs } from './components/EditorTabs';
 import { ExplorerSidebar } from './components/ExplorerSidebar';
 import { SettingsModal } from './components/SettingsModal';
 import { ZoneInspector } from './components/ZoneInspector';
+import { DEFAULT_ANIMATION_CONFIG, loadAnimationConfig, resolveClassAnimation } from './core/animationConfig';
 import { loadGlyphPack, type GlyphPack } from './core/glyphPack';
 import { checkLocalClangHealth, runGrimoireProject, type RunnerKind } from './core/runner';
 import type {
@@ -67,6 +68,7 @@ export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [glyphPack, setGlyphPack] = useState<GlyphPack | null>(null);
+  const [animationConfig, setAnimationConfig] = useState(DEFAULT_ANIMATION_CONFIG);
   const [presets, setPresets] = useState<ProjectPreset[]>([]);
   const [presetId, setPresetId] = useState('school_student');
   const [project, setProject] = useState<GrimoireProject | null>(null);
@@ -174,13 +176,15 @@ export const App: React.FC = () => {
     (async () => {
       try {
         await ensureWasmReady();
-        const [pack, loadedPresets, health] = await Promise.all([
+        const [pack, loadedAnimationConfig, loadedPresets, health] = await Promise.all([
           loadGlyphPack(),
+          loadAnimationConfig(),
           Promise.resolve(getProjectPresets()),
           checkLocalClangHealth(),
         ]);
         if (!alive) return;
         setGlyphPack(pack);
+        setAnimationConfig(loadedAnimationConfig);
         setPresets(loadedPresets);
         setClangHealthy(health.available);
         const first = loadedPresets.find((p) => p.id === 'school_student') || loadedPresets[0];
@@ -235,6 +239,14 @@ export const App: React.FC = () => {
       return null;
     }
   }, [ready, project, activeFile, diagnostics]);
+
+  const classSceneName = scene?.class_name;
+  const classAnimation = useMemo(() => {
+    if (classSceneName === undefined || !animationConfig.enabled || !animationConfig.animateSingleClassView) {
+      return undefined;
+    }
+    return resolveClassAnimation(animationConfig, classSceneName, { isEntry: activeFile?.is_entry });
+  }, [animationConfig, classSceneName, activeFile?.is_entry]);
 
   const generatedC = useMemo(() => {
     if (!ready || !project || rightTab !== 'c_code') return '';
@@ -1041,6 +1053,7 @@ export const App: React.FC = () => {
             {viewMode === 'deploy' && deploymentScene ? (
               <DeploymentCircleRenderer
                 scene={deploymentScene}
+                animationConfig={animationConfig}
                 glyphPack={glyphPack}
                 inkTheme={inkTheme}
                 selectedFileId={activeFile.id}
@@ -1055,6 +1068,7 @@ export const App: React.FC = () => {
             ) : (
               <SkimaCircleRenderer
                 scene={scene}
+                animation={classAnimation}
                 glyphPack={glyphPack}
                 inkTheme={inkTheme}
                 selectedZoneId={selectedZoneId}
@@ -1214,7 +1228,7 @@ export const App: React.FC = () => {
           {rightTab === 'c_code' && (
             <div className="drawer-body">
               <div className="muted-note">
-                {cCodeNote.beforeAssert}<code>{cCodeNote.assertion}</code>{cCodeNote.afterAssert}
+                {cCodeNote}
               </div>
               <pre className="c-readonly">{generatedC}</pre>
             </div>

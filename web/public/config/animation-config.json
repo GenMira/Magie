@@ -1,0 +1,30 @@
+{
+  "version": "1",
+  "notes": "全体描画（Deployment）の回転アニメーション速度設定。単位は degPerSec（度/秒）。正の値で時計回り（CW）、負の値で反時計回り（CCW）、0 で停止します。hexagramRandom.enabled が true の場合、各クラスの芒星は [minDegPerSec, maxDegPerSec] の範囲でクラスごとにランダム速度になります（seed: null で起動ごとに乱数、数値指定で固定シード）。",
+  "enabled": true,
+  "animateSingleClassView": false,
+  "deployment": {
+    "grandOuterRingDegPerSec": -2.5,
+    "planetOrbitDegPerSec": 6.0,
+    "counterRotateClassUpright": false,
+    "entryOuterRingDegPerSec": 4.5,
+    "outerRingDegPerSec": 0.0,
+    "hexagramDegPerSec": 12.0,
+    "hexagramUpDegPerSec": null,
+    "hexagramRandom": {
+      "enabled": true,
+      "minDegPerSec": 6.0,
+      "maxDegPerSec": 22.0,
+      "randomizeDirection": true,
+      "seed": null
+    },
+    "constructorSpinDegPerSec": -18.0,
+    "coreEmblemDegPerSec": 0.0,
+    "moonSpinDegPerSec": 0.0
+  },
+  "classOverrides": {
+    "Main": {
+      "constructorSpinDegPerSec": 16.0
+    }
+  }
+}
