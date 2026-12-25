@@ -1,0 +1,16 @@
+// 術式を増幅する祭壇クラス（第1層・正三角形頂点3）
+package arcana
+
+import <stdio.h>
+
+class Altar {
+    invariant multiplier >= 1 : "増幅倍率は1以上"
+    private int multiplier = 2
+    new Altar(int multiplier) {
+        this.multiplier = multiplier
+    }
+
+    public func (Altar this) amplify(int base) int {
+        return base * this.multiplier
+    }
+}

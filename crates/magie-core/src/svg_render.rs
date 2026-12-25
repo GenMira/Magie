@@ -1849,7 +1849,7 @@ mod tests {
 
     #[test]
     fn renders_showcase_class_in_both_palettes() {
-        let scene = build_class_scene(&showcase(), "showcase/Student.magie");
+        let scene = build_class_scene(&showcase(), "Student.magie");
         let mut bounds = Bounds::default();
         for cmd in &scene.commands {
             if let DrawCmd::Ring {
@@ -1997,7 +1997,7 @@ mod tests {
 
     #[test]
     fn custom_glyphs_and_fallback_text_are_xml_escaped() {
-        let mut scene = build_class_scene(&showcase(), "showcase/Student.magie");
+        let mut scene = build_class_scene(&showcase(), "Student.magie");
         for cmd in &mut scene.commands {
             if let DrawCmd::CoreEmblem { name_tokens, .. } = cmd {
                 name_tokens.push(GlyphToken {

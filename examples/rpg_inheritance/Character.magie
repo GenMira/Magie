@@ -1,0 +1,19 @@
+// 基底キャラクタークラス
+package rpg
+
+import <stdio.h>
+
+class Character {
+    invariant hp >= 0 : "HPは0以上でなければならない"
+    public string name = "Adventurer"
+    public int hp = 100
+    new Character(string name, int hp) {
+        this.name = name
+        this.hp = hp
+    }
+
+    public func (Character this) damage(int amount) {
+        if (this.hp >= amount) this.hp = this.hp - amount else this.hp = 0
+        printf("%s took %d dmg (HP=%d)\n", this.name, amount, this.hp)
+    }
+}

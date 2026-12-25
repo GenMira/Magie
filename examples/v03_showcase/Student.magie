@@ -1,0 +1,36 @@
+package showcase
+
+class Student extends People implements Greeter {
+    invariant grade >= 1 && grade <= 4 : "Grade must be between 1 and 4"
+    private int grade = 1
+    private string affiliation
+    new Student(string name, int grade, string affiliation) {
+        this.name = name
+        this.grade = grade
+        this.affiliation = affiliation
+    }
+
+    @override
+    public func (Student s) introduce() string {
+        var rank = s.grade == 4 ? "Senior" : s.grade >= 2 ? "Upper" : "Freshman"
+        return $"Student: {s.name} ({s.affiliation}, Grade {s.grade} / {rank})"
+    }
+
+    @override
+    public func (Student s) greet() string => $"Hello, {s.name}!"
+
+    @trace
+    public func (Student s) updateGrade(int nextGrade) err {
+        if nextGrade < 1 || nextGrade > 4 {
+            return err($"Invalid grade: {nextGrade}")
+        }
+        s.grade = nextGrade
+        return nil
+    }
+
+    public func (Student s) promoteAndTransfer(int nextGrade, string nextDept) err {
+        s.updateGrade(nextGrade)?
+        s.affiliation = nextDept
+        return nil
+    }
+}

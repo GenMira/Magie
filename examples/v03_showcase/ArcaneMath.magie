@@ -1,0 +1,42 @@
+package showcase
+
+class ArcaneMath {
+    @cache
+    @bench
+    public func fib(int n) int => n <= 1 ? n : fib(n - 1) + fib(n - 2)
+
+    public func divide(int a, int b) (int, err) {
+        if b == 0 {
+            return 0, err("Division by zero")
+        }
+        return a / b, nil
+    }
+
+    public func collect(int divisor) (int, err) {
+        List<int> numbers = [4, 6, 8]
+        Queue<int> queue = new Queue<int>()
+        Stack<int> stack = new Stack<int>()
+        for number in numbers {
+            queue.push(number)
+            stack.push(number)
+        }
+        var first = queue.pop()?
+        var last = stack.pop()?
+        var quotient = divide(last, divisor)?
+        return first + quotient, nil
+    }
+
+    public func describe(Direction direction, string mode) string {
+        var heading = "horizontal"
+        switch direction {
+        case Direction.North, Direction.South:
+            heading = "vertical"
+        }
+        switch mode {
+        case "short", "brief":
+            return heading
+        default:
+            return $"{direction} is {heading}"
+        }
+    }
+}

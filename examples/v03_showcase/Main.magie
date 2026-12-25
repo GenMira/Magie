@@ -1,0 +1,37 @@
+package showcase
+
+class Main {
+    public func main() int {
+        People tarou = new Student("Tarou", 2, "Computer Science")
+        var miram = new Student("Miram", 3, "Arcane Informatics")
+        Greeter greeter = tarou
+        println(greeter.greet())
+
+        var members = new List<People>()
+        members.add(tarou)
+        members.add(miram)
+        var updated = miram.promoteAndTransfer(4, "Magick Engineering")
+        if updated != nil {
+            println(updated)
+            return 1
+        }
+        for i, person in members {
+            println($"[{i}] {person.introduce()}")
+        }
+
+        int total = 0
+        for k in 0..4 {
+            total = total + k
+        }
+        println($"range sum = {total}")
+        println($"fib(30) = {ArcaneMath.fib(30)}")
+        println(ArcaneMath.describe(Direction.North, "verbose"))
+        println(ArcaneMath.describe(Direction.West, "brief"))
+
+        var result, problem = ArcaneMath.collect(2)
+        println($"collections = {result}, error = {problem}")
+        var ignored, rejected = ArcaneMath.collect(0)
+        println($"division rejected = {rejected}")
+        return 0
+    }
+}

@@ -9,6 +9,10 @@ export const ja = {
     bootError: '✦ magie 初期化エラー',
     loading: 'magieを展開中…',
     glyphPackLoadError: (url: string) => `Failed to load glyph pack from ${url}`,
+    exampleFetchError: (url: string, status: number) => `サンプルファイルを取得できませんでした（HTTP ${status}、${url}）`,
+    exampleManifestInvalid: (url: string) => `サンプル一覧の形式が正しくないか、サンプルがありません（${url}）`,
+    exampleParseError: (title: string, details: string) => `サンプル「${title}」の構文を確認してください。\n${details}`,
+    exampleProjectEmpty: (title: string) => `サンプル「${title}」に平面がありません`,
     drawerWidth: '右パネルの幅',
     inspectorTab: 'ゾーン編集',
     cCodeTab: '統合 C99',
@@ -268,6 +272,7 @@ export const ja = {
   // トースト・確認ダイアログ
   toasts: {
     projectOpened: '新しいプロジェクトを開きました',
+    presetLoadError: (title: string, error: string) => `サンプル「${title}」を開けませんでした。\n${error}`,
     svgSaved: (fileName: string) => `${fileName} を保存しました`,
     selectSvg: 'SVG ファイル（.svg）を選択してください',
     invalidSvg: 'SVG ファイルの形式が正しくありません',

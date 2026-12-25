@@ -1,0 +1,22 @@
+// 大術式展開の中央核エントリ平面
+package arcana
+
+import <stdio.h>
+import arcana.Grimoire
+import arcana.Altar
+import arcana.Archmage
+import arcana.Golem
+
+class Main {
+    public func main() int {
+        Altar altar = new Altar(3)
+        Grimoire book = new Grimoire("CelestialNova", 7)
+        Archmage elara = new Archmage("Elara", 40, 4)
+        Golem aegis = new Golem("Aegis", 60, 80)
+        int boost = altar.amplify(book.getTier())
+        book.chant(boost)
+        aegis.guard()
+        elara.unleash(boost)
+        return 0
+    }
+}

@@ -1,0 +1,18 @@
+// 全召喚体の基底クラス（第1層・正三角形頂点1）
+package arcana
+
+import <stdio.h>
+
+class Entity {
+    invariant power >= 0 : "霊力 power は0以上"
+    public string title = "Entity"
+    public int power = 50
+    new Entity(string title, int power) {
+        this.title = title
+        this.power = power
+    }
+
+    public func (Entity this) getPower() int {
+        return this.power
+    }
+}

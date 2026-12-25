@@ -5,13 +5,12 @@ use magie_core::interp::interpret_project;
 use magie_core::ir::{ClassFile, GrimoireProject};
 use magie_core::layout::build_class_scene;
 use magie_core::parser::{format_methods_buffer, parse_methods_buffer};
-use magie_core::presets::builtin_project_presets;
 use magie_core::rune::{encode_word, try_encode_line_text, GlyphToken};
 use magie_core::svg_render::{
     extract_svg_payload, render_class_scene_svg_with_payload,
     render_deployment_scene_svg_with_payload,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 #[derive(Serialize)]
@@ -26,9 +25,22 @@ fn parse_project(json: &str) -> Result<GrimoireProject, JsValue> {
         .map_err(|e| JsValue::from_str(&format!("Invalid GrimoireProject JSON: {}", e)))
 }
 
+#[derive(Deserialize)]
+struct SourceInput {
+    id: String,
+    source: String,
+}
+
 #[wasm_bindgen]
-pub fn get_project_presets_json() -> String {
-    serde_json::to_string(&builtin_project_presets()).unwrap_or_else(|_| "[]".into())
+pub fn load_project_from_sources_json(name: &str, files_json: &str) -> Result<String, JsValue> {
+    let inputs: Vec<SourceInput> = serde_json::from_str(files_json)
+        .map_err(|e| JsValue::from_str(&format!("Invalid source files JSON: {e}")))?;
+    let pairs: Vec<(String, String)> = inputs
+        .into_iter()
+        .map(|item| (item.id, item.source))
+        .collect();
+    let loaded = magie_core::source::load_project_from_sources(name, &pairs);
+    serde_json::to_string(&loaded).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 #[wasm_bindgen]

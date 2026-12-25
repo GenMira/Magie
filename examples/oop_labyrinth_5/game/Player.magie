@@ -1,0 +1,40 @@
+// BFS最短規定経路に沿って出口Eへ進むプレイヤー
+package game
+
+import lib.Position
+import lib.ErrorStatement
+
+class Player {
+    invariant positionIndex >= 0 && positionIndex <= routeLen : "経路インデックスは0〜routeLenの範囲内"
+    private Position pos
+    private Position goal
+    private int positionIndex = 0
+    private int routeLen = 5
+    new Player(int startRow, int startCol, int goalRow, int goalCol) {
+        this.pos = new Position(startRow, startCol)
+        this.goal = new Position(goalRow, goalCol)
+        this.positionIndex = 0
+        this.routeLen = goalCol - startCol
+        if (this.routeLen <= 0) ErrorStatement.noroute()
+    }
+
+    public func (Player this) move() {
+        if (this.positionIndex < this.routeLen) { this.positionIndex = this.positionIndex + 1; this.pos = new Position(this.pos.row, this.pos.column + 1); }
+    }
+
+    public func (Player this) getPosition() Position {
+        return this.pos
+    }
+
+    public func (Player this) isOnGoal() int {
+        return this.positionIndex == this.routeLen
+    }
+
+    public func (Player this) getShowingRootText() string {
+        return "route 5 E E E E E"
+    }
+
+    public func (Player this) getEscapedText() string {
+        return "escaped 5"
+    }
+}

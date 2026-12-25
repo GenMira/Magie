@@ -1,0 +1,6 @@
+// 魔法を唱える型の契約
+package rpg
+
+interface Caster {
+    public func cast(int cost)
+}

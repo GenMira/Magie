@@ -1,0 +1,45 @@
+// 学生エンティティ（氏名・学年・学部・契約不変条件）
+package school
+
+import <stdio.h>
+
+class Student {
+    invariant grade >= 1 && grade <= 4 : "学年は 1〜4 年の範囲でなければならない"
+    private string name = "Unknown"
+    private int grade = 1
+    private string affiliation = "General"
+    private Profile profile
+    struct Profile {
+        int studentId = 1000
+        int credits = 0
+    }
+    new Student(string name, int grade, string affiliation) {
+        this.name = name
+        this.grade = grade
+        this.affiliation = affiliation
+        this.profile.studentId = 202601
+        this.profile.credits = 32
+    }
+
+    public func (Student this) getName() string {
+        return this.name
+    }
+
+    public func (Student this) getGrade() int {
+        return this.grade
+    }
+
+    public func (Student this) getAffiliation() string {
+        return this.affiliation
+    }
+
+    public func (Student this) updateGrade(int nextGrade) {
+        this.grade = nextGrade
+        printf("[Student] %s promoted to Grade %d\n", this.name, this.grade)
+    }
+
+    public func (Student this) updateAffiliation(string nextDept) {
+        this.affiliation = nextDept
+        printf("[Student] %s moved to %s\n", this.name, this.affiliation)
+    }
+}

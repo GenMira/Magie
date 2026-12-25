@@ -1,0 +1,16 @@
+// 戦闘シミュレーション起動平面
+package rpg
+
+import <stdio.h>
+import rpg.Mage
+
+class Main {
+    public func main() int {
+        Mage aria = new Mage("Aria", 100, 60)
+        aria.cast(25)
+        aria.damage(30)
+        aria.meditate(40)
+        aria.cast(50)
+        return 0
+    }
+}

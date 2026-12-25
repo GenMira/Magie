@@ -1,0 +1,40 @@
+// 迷宮上の座標(row, column)と距離・方向計算を担う値クラス
+package lib
+
+import <stdio.h>
+
+class Position {
+    invariant row >= 0 && column >= 0 : "座標は非負である必要がある"
+    public int row = 0
+    public int column = 0
+    struct Delta {
+        int dr = 0
+        int dc = 0
+    }
+    new Position(int row, int column) {
+        this.row = row
+        this.column = column
+    }
+
+    public func (Position this) equals(Position opp) int {
+        return this.row == opp.row && this.column == opp.column
+    }
+
+    public func (Position this) add(Position opp) Position {
+        return new Position(this.row + opp.row, this.column + opp.column)
+    }
+
+    public func (Position this) distance(Position opp) int {
+        int dr = this.row - opp.row
+        int dc = this.column - opp.column
+        return dr * dr + dc * dc
+    }
+
+    public func (Position this) manhattan(Position opp) int {
+        int dr = this.row - opp.row
+        if (dr < 0) dr = -dr
+        int dc = this.column - opp.column
+        if (dc < 0) dc = -dc
+        return dr + dc
+    }
+}

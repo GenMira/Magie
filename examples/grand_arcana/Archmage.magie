@@ -1,0 +1,20 @@
+// Entity を継承した大魔導師（第2層・外周軌道）
+package arcana
+
+import <stdio.h>
+import arcana.Entity
+
+class Archmage extends Entity {
+    invariant resonance >= 1 : "共鳴値は1以上"
+    private int resonance = 3
+    new Archmage(string title, int power, int resonance) {
+        this.title = title
+        this.power = power
+        this.resonance = resonance
+    }
+
+    public func (Archmage this) unleash(int boost) {
+        int total = this.power * this.resonance + boost
+        printf("[Archmage] %s unleashes %d arcana!\n", this.title, total)
+    }
+}

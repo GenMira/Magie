@@ -1,0 +1,21 @@
+// 各ステップにおけるプレイヤーとミノタウロスの状態スナップショット
+package lib
+
+import lib.Position
+
+class State {
+    public Position player
+    public Position minotaur
+    new State(Position player, Position minotaur) {
+        this.player = player
+        this.minotaur = minotaur
+    }
+
+    public func (State this) isCaught() int {
+        return this.player.equals(this.minotaur)
+    }
+
+    public func (State this) isGoal(Position goal) int {
+        return this.player.equals(goal)
+    }
+}

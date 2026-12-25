@@ -1,0 +1,32 @@
+// 経路・各ステップ座標・脱出結果をログ出力するロガー
+package lib
+
+import <stdio.h>
+import lib.Position
+import lib.ErrorStatement
+
+class Logger {
+    invariant lineCount >= 0 : "ログ行数は0以上"
+    private string fileName = "sample1-0.txt.log"
+    private int lineCount = 0
+    new Logger(string fileName) {
+        this.fileName = fileName
+        this.lineCount = 0
+    }
+
+    public func (Logger this) add(string log) {
+        printf("%s\n", log)
+        this.lineCount = this.lineCount + 1
+    }
+
+    public func (Logger this) stepLog(int step, Position player, Position minotaur) {
+        printf("step %d\n", step)
+        printf("player %d %d\n", player.row, player.column)
+        printf("minotaur %d %d\n", minotaur.row, minotaur.column)
+        this.lineCount = this.lineCount + 3
+    }
+
+    public func (Logger this) execute() {
+        if (this.lineCount < 0) ErrorStatement.io()
+    }
+}

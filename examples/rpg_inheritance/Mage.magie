@@ -1,0 +1,28 @@
+// Character を継承した魔導師クラス
+package rpg
+
+import <stdio.h>
+import rpg.Character
+
+class Mage extends Character implements Caster {
+    invariant mana >= 0 : "魔力は0以上でなければならない"
+    private int mana = 80
+    struct Focus {
+        int amplifier = 2
+    }
+    new Mage(string name, int hp, int mana) {
+        this.name = name
+        this.hp = hp
+        this.mana = mana
+    }
+
+    public func (Mage this) cast(int cost) {
+        if (this.mana >= cost) this.mana = this.mana - cost
+        printf("[Mage] %s casts Starlight! MP=%d\n", this.name, this.mana)
+    }
+
+    public func (Mage this) meditate(int gain) {
+        this.mana = this.mana + gain
+        printf("[Mage] %s meditates (+%d -> MP=%d)\n", this.name, gain, this.mana)
+    }
+}

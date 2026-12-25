@@ -10,12 +10,13 @@ use crate::parser::{
     analyze_body, format_body, format_methods_buffer, parse_expr_text, parse_methods_buffer,
     tokenize, Parsed, Parser, SourceLines, Tok, Token,
 };
+use serde::Serialize;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LoadedProject {
     pub project: GrimoireProject,
     pub diagnostics: Vec<Diagnostic>,

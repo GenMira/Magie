@@ -1,0 +1,19 @@
+// Entity を継承した守護ゴーレム（第2層・外周軌道）
+package arcana
+
+import <stdio.h>
+import arcana.Entity
+
+class Golem extends Entity {
+    invariant armor >= 0 : "装甲値は0以上"
+    private int armor = 40
+    new Golem(string title, int power, int armor) {
+        this.title = title
+        this.power = power
+        this.armor = armor
+    }
+
+    public func (Golem this) guard() {
+        printf("[Golem] %s raises barrier (Power=%d, Armor=%d)\n", this.title, this.power, this.armor)
+    }
+}

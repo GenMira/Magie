@@ -5,6 +5,7 @@ import { ExplorerSidebar } from './components/ExplorerSidebar';
 import { SettingsModal } from './components/SettingsModal';
 import { ZoneInspector } from './components/ZoneInspector';
 import { DEFAULT_ANIMATION_CONFIG, loadAnimationConfig, resolveClassAnimation } from './core/animationConfig';
+import { loadExampleManifest, loadExamplePreset } from './core/examplesLoader';
 import { loadGlyphPack, type GlyphPack } from './core/glyphPack';
 import { checkLocalClangHealth, runGrimoireProject, type RunnerKind } from './core/runner';
 import type {
@@ -12,6 +13,7 @@ import type {
   ClassScene,
   DeploymentScene,
   Diagnostic,
+  ExamplePresetMeta,
   ExecResult,
   GrimoireProject,
   PlaneKind,
@@ -26,7 +28,6 @@ import {
   exportProjectSvg,
   formatMethodsBuffer,
   generateProjectCCode,
-  getProjectPresets,
   parseMagieSvg,
   parseMethodsBuffer,
 } from './core/wasmBridge';
@@ -69,8 +70,9 @@ export const App: React.FC = () => {
   const [bootError, setBootError] = useState<string | null>(null);
   const [glyphPack, setGlyphPack] = useState<GlyphPack | null>(null);
   const [animationConfig, setAnimationConfig] = useState(DEFAULT_ANIMATION_CONFIG);
-  const [presets, setPresets] = useState<ProjectPreset[]>([]);
+  const [presets, setPresets] = useState<ExamplePresetMeta[]>([]);
   const [presetId, setPresetId] = useState('school_student');
+  const presetLoadVersion = useRef(0);
   const [project, setProject] = useState<GrimoireProject | null>(null);
   const latestProject = useRef(project);
 
@@ -124,6 +126,16 @@ export const App: React.FC = () => {
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const svgInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
+
+  const openPreset = useCallback((preset: ProjectPreset) => {
+    const ids = preset.project.files.map((file) => file.id);
+    latestProject.current = preset.project;
+    setPresetId(preset.id);
+    setProject(preset.project);
+    setOpenFileIds(ids);
+    setActiveFileId(ids[0]);
+    setSelectedZoneId(`${ids[0]}:core`);
+  }, []);
 
   useLayoutEffect(() => {
     latestProject.current = project;
@@ -179,24 +191,18 @@ export const App: React.FC = () => {
         const [pack, loadedAnimationConfig, loadedPresets, health] = await Promise.all([
           loadGlyphPack(),
           loadAnimationConfig(),
-          Promise.resolve(getProjectPresets()),
+          loadExampleManifest(),
           checkLocalClangHealth(),
         ]);
+        if (!alive) return;
+        const firstMeta = loadedPresets.find((preset) => preset.id === 'school_student') ?? loadedPresets[0];
+        const first = await loadExamplePreset(firstMeta);
         if (!alive) return;
         setGlyphPack(pack);
         setAnimationConfig(loadedAnimationConfig);
         setPresets(loadedPresets);
         setClangHealthy(health.available);
-        const first = loadedPresets.find((p) => p.id === 'school_student') || loadedPresets[0];
-        if (first) {
-          setPresetId(first.id);
-          setProject(first.project);
-          const ids = first.project.files.map((f) => f.id);
-          setOpenFileIds(ids);
-          // Show Student.circle first so all 5 SKIMA zones (core+invariant, sub-ring+moon, hexagram, ctor, 5 methods) shine!
-          setActiveFileId(ids[0]);
-          setSelectedZoneId(`${ids[0]}:core`);
-        }
+        openPreset(first);
         setReady(true);
       } catch (err) {
         if (!alive) return;
@@ -205,8 +211,9 @@ export const App: React.FC = () => {
     })();
     return () => {
       alive = false;
+      presetLoadVersion.current += 1;
     };
-  }, []);
+  }, [openPreset]);
 
   const activeFile: ClassFile | null = useMemo(() => {
     if (!project) return null;
@@ -313,6 +320,7 @@ export const App: React.FC = () => {
 
   const resetExecution = () => {
     executionVersion.current += 1;
+    setRunning(false);
     setExecResult(null);
     setTraceIdx(-1);
     setPlayingTrace(false);
@@ -361,6 +369,7 @@ export const App: React.FC = () => {
       ],
     };
 
+    presetLoadVersion.current += 1;
     latestProject.current = freshProject;
     setPresetId('');
     setProject(freshProject);
@@ -372,19 +381,23 @@ export const App: React.FC = () => {
     setToast({ kind: 'info', message: ui.toasts.projectOpened });
   };
 
-  const handleSelectPreset = (id: string) => {
-    const found = presets.find((p) => p.id === id);
-    if (!found) return;
-    setPresetId(id);
-    setProject(found.project);
-    const ids = found.project.files.map((f) => f.id);
-    setOpenFileIds(ids);
-    setActiveFileId(ids[0]);
-    setSelectedZoneId(`${ids[0]}:core`);
-    if (id === 'grand_arcana' || id === 'oop_labyrinth_5') {
-      setViewMode('deploy');
+  const handleSelectPreset = async (id: string) => {
+    const meta = presets.find((preset) => preset.id === id);
+    if (!meta) return;
+    const version = ++presetLoadVersion.current;
+    try {
+      const preset = await loadExamplePreset(meta);
+      if (version !== presetLoadVersion.current) return;
+      openPreset(preset);
+      if (id === 'grand_arcana' || id === 'oop_labyrinth_5') {
+        setViewMode('deploy');
+      }
+      resetExecution();
+    } catch (err) {
+      if (version !== presetLoadVersion.current) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setToast({ kind: 'error', message: ui.toasts.presetLoadError(meta.title, message) });
     }
-    resetExecution();
   };
 
   const handleOpenFile = useCallback((fileId: string) => {
@@ -747,7 +760,7 @@ export const App: React.FC = () => {
 
   const handleInvoke = async () => {
     if (!project) return;
-    const version = executionVersion.current;
+    const version = ++executionVersion.current;
     setRunning(true);
     setRightTab('console');
     try {
@@ -762,7 +775,7 @@ export const App: React.FC = () => {
         setPlayingTrace(false);
       }
     } finally {
-      setRunning(false);
+      if (version === executionVersion.current) setRunning(false);
     }
   };
 
@@ -842,6 +855,7 @@ export const App: React.FC = () => {
       }
 
       // Keep imports that finish in the same render batch based on the latest project.
+      presetLoadVersion.current += 1;
       latestProject.current = nextProject;
       setProject(nextProject);
       resetExecution();
@@ -958,7 +972,7 @@ export const App: React.FC = () => {
                     role="menuitem"
                     onClick={() => {
                       setShowFileMenu(false);
-                      handleSelectPreset(p.id);
+                      void handleSelectPreset(p.id);
                     }}
                   >
                     <span>{p.title}</span>

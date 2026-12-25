@@ -99,6 +99,20 @@ export interface GrimoireProject {
   files: ClassFile[];
 }
 
+export interface LoadedProject {
+  project: GrimoireProject;
+  diagnostics: Diagnostic[];
+}
+
+export interface ExamplePresetMeta {
+  id: string;
+  title: string;
+  description: string;
+  projectName: string;
+  dir: string;
+  files: string[];
+}
+
 export type SvgPayload =
   | { scope: 'project'; project: GrimoireProject }
   | { scope: 'class'; class_file: ClassFile };

@@ -1,0 +1,29 @@
+// OOP-2026-5 迷宮脱出シミュレーションのエントリ中央核（sample1-0）
+package game
+
+import <stdio.h>
+import game.Player
+import game.Minotaur
+import lib.Logger
+import game.Visualizer
+import lib.State
+
+class Main5 {
+    public func main() int {
+        Logger logger = new Logger("sample1-0.txt.log")
+        Player player = new Player(1, 1, 1, 6)
+        Minotaur minotaur = new Minotaur(0, 5, 9, 3, 1)
+        Visualizer vis = new Visualizer(new Position(1, 6))
+        int isCaught = 0
+        int stepCounter = 0
+        logger.add(player.getShowingRootText())
+        Position pNow = player.getPosition()
+        Position mNow = minotaur.getPosition()
+        logger.stepLog(stepCounter, pNow, mNow)
+        vis.record(stepCounter, new State(pNow, mNow))
+        while (!player.isOnGoal() && isCaught == 0) { Position pBefore = player.getPosition(); Position mBefore = minotaur.getPosition(); player.move(); minotaur.move(pBefore); stepCounter = stepCounter + 1; Position pCur = player.getPosition(); Position mCur = minotaur.getPosition(); logger.stepLog(stepCounter, pCur, mCur); vis.record(stepCounter, new State(pCur, mCur)); if (pCur.equals(mCur)) { isCaught = 1; logger.add("impossible"); } if (isCaught == 0 && pCur.equals(mBefore) && mCur.equals(pBefore)) { isCaught = 1; logger.add("impossible"); } }
+        if (player.isOnGoal() && isCaught == 0) logger.add(player.getEscapedText())
+        logger.execute()
+        return 0
+    }
+}

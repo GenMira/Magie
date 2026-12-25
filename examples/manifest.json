@@ -1,0 +1,80 @@
+{
+  "version": "1",
+  "presets": [
+    {
+      "id": "school_student",
+      "title": "School",
+      "description": "Main.magie と Student.magie の2平面構成。不変条件(1<=grade<=4)・月構造体(Profile)・コンストラクタ小円・5つのメソッドを実装",
+      "projectName": "School Grimoire",
+      "dir": "school_student",
+      "files": [
+        "Student.magie",
+        "Main.magie"
+      ]
+    },
+    {
+      "id": "rpg_inheritance",
+      "title": "RPG character",
+      "description": "Main.magie / Character.magie / Mage.magie の3平面構成。六芒星の上三角で extends Character を継承！",
+      "projectName": "Astral RPG",
+      "dir": "rpg_inheritance",
+      "files": [
+        "Character.magie",
+        "Mage.magie",
+        "Main.magie",
+        "Caster.magie"
+      ]
+    },
+    {
+      "id": "grand_arcana",
+      "title": "Summon",
+      "description": "Main を中央核に、基底3クラス（Entity / Grimoire / Altar）が外接正三角形を組み、継承子クラス（Archmage / Golem）が外周軌道へ対称展開する大魔法陣プリセット。",
+      "projectName": "GrandArcana",
+      "dir": "grand_arcana",
+      "files": [
+        "Entity.magie",
+        "Grimoire.magie",
+        "Altar.magie",
+        "Archmage.magie",
+        "Golem.magie",
+        "Main.magie"
+      ]
+    },
+    {
+      "id": "oop_labyrinth_5",
+      "title": "ミノタウロス迷宮脱出",
+      "description": "ミノタウルスに追われながらプレイヤーが逃げることができるか検証",
+      "projectName": "OOP2026Labyrinth",
+      "dir": "oop_labyrinth_5",
+      "files": [
+        "solver/Solver.magie",
+        "game/Minotaur.magie",
+        "lib/Position.magie",
+        "lib/State.magie",
+        "game/Visualizer.magie",
+        "lib/Logger.magie",
+        "lib/ErrorStatement.magie",
+        "game/Player.magie",
+        "solver/EuclideanSolver.magie",
+        "solver/ManhattanSolver.magie",
+        "solver/MazeStepsSolver.magie",
+        "game/Main5.magie"
+      ]
+    },
+    {
+      "id": "v03_showcase",
+      "title": "magie v0.3 Showcase (OOP / ? / Enum / Collections / @cache)",
+      "description": "Follow Student instances through class and interface dispatch, then explore collections, error propagation, enums, and memoized recursion.",
+      "projectName": "magie v0.3 Showcase",
+      "dir": "v03_showcase",
+      "files": [
+        "People.magie",
+        "Student.magie",
+        "Greeter.magie",
+        "Direction.magie",
+        "ArcaneMath.magie",
+        "Main.magie"
+      ]
+    }
+  ]
+}

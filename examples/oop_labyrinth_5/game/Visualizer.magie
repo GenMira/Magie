@@ -1,0 +1,23 @@
+// 迷宮ログの状態をステップごとに可視化チェックするビジュアライザ
+package game
+
+import <stdio.h>
+import lib.State
+import lib.Position
+
+class Visualizer {
+    invariant lastStep >= 0 : "表示ステップは0以上"
+    private Position goal
+    private int lastStep = 0
+    new Visualizer(Position goal) {
+        this.goal = goal
+        this.lastStep = 0
+    }
+
+    public func (Visualizer this) record(int step, State st) int {
+        this.lastStep = step
+        if (st.isCaught()) return -1
+        if (st.isGoal(this.goal)) return 1
+        return 0
+    }
+}

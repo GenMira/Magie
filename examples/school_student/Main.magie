@@ -1,0 +1,16 @@
+// エントリポイント魔法陣（Student インスタンスを召喚して操作）
+package school
+
+import <stdio.h>
+import school.Student
+
+class Main {
+    public func main() int {
+        Student s = new Student("Miram", 2, "Computer Science")
+        printf("Name=%s, Grade=%d, Dept=%s\n", s.getName(), s.getGrade(), s.getAffiliation())
+        s.updateGrade(3)
+        s.updateAffiliation("Arcane Informatics")
+        printf("After -> Grade=%d, Dept=%s\n", s.getGrade(), s.getAffiliation())
+        return 0
+    }
+}

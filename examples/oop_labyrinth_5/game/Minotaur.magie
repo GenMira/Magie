@@ -1,0 +1,33 @@
+// 戦略に応じてSolverを切り替えてプレイヤーを追跡するミノタウロス
+package game
+
+import lib.Position
+import solver.EuclideanSolver
+import solver.ManhattanSolver
+import solver.MazeStepsSolver
+
+class Minotaur {
+    invariant strategy >= 0 && strategy <= 2 : "追跡戦略IDは0(EUCLIDEAN)〜2(MAZE_STEPS)"
+    private int strategy = 0
+    private Position positionMinotaur
+    private EuclideanSolver euclid
+    private ManhattanSolver manhattan
+    private MazeStepsSolver mazeSteps
+    new Minotaur(int strategy, int rows, int cols, int startRow, int startCol) {
+        this.strategy = strategy
+        this.positionMinotaur = new Position(startRow, startCol)
+        this.euclid = new EuclideanSolver(rows, cols)
+        this.manhattan = new ManhattanSolver(rows, cols)
+        this.mazeSteps = new MazeStepsSolver(rows, cols)
+    }
+
+    public func (Minotaur this) move(Position playerPos) {
+        if (this.strategy == 0) this.positionMinotaur = this.euclid.solve(this.positionMinotaur, playerPos)
+        if (this.strategy == 1) this.positionMinotaur = this.manhattan.solve(this.positionMinotaur, playerPos)
+        if (this.strategy == 2) this.positionMinotaur = this.mazeSteps.solve(this.positionMinotaur, playerPos)
+    }
+
+    public func (Minotaur this) getPosition() Position {
+        return this.positionMinotaur
+    }
+}

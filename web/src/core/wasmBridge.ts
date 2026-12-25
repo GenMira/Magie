@@ -7,8 +7,8 @@ import init, {
   export_project_svg,
   format_methods_buffer_json,
   generate_project_c_code,
-  get_project_presets_json,
   interpret_project_json,
+  load_project_from_sources_json,
   parse_magie_svg_json,
   parse_methods_buffer_json,
   preview_line_tokens_json,
@@ -20,9 +20,9 @@ import type {
   ExecResult,
   GrimoireProject,
   LinePreview,
+  LoadedProject,
   MethodDef,
   MethodsBufferParseResult,
-  ProjectPreset,
   SvgPayload,
 } from './types';
 
@@ -35,8 +35,11 @@ export async function ensureWasmReady(): Promise<void> {
   }
 }
 
-export function getProjectPresets(): ProjectPreset[] {
-  return JSON.parse(get_project_presets_json()) as ProjectPreset[];
+export function loadProjectFromSources(
+  name: string,
+  files: Array<{ id: string; source: string }>,
+): LoadedProject {
+  return JSON.parse(load_project_from_sources_json(name, JSON.stringify(files))) as LoadedProject;
 }
 
 export function buildClassScene(

@@ -1,0 +1,25 @@
+// 詠唱術式を管理する魔導書クラス（第1層・正三角形頂点2）
+package arcana
+
+import <stdio.h>
+
+class Grimoire {
+    invariant tier >= 1 && tier <= 9 : "位階 tier は1〜9"
+    private string spell = "AstralNova"
+    private int tier = 5
+    struct Seal {
+        int rank = 3
+    }
+    new Grimoire(string spell, int tier) {
+        this.spell = spell
+        this.tier = tier
+    }
+
+    public func (Grimoire this) getTier() int {
+        return this.tier
+    }
+
+    public func (Grimoire this) chant(int amp) {
+        printf("[Grimoire] %s (Tier %d x%d)\n", this.spell, this.tier, amp)
+    }
+}

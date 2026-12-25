@@ -111,6 +111,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_examples_directories_load_via_cli_path() {
+        let examples_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let manifest = presets::PresetManifest::read(&examples_dir).unwrap();
+        for preset in manifest.presets {
+            let dir = examples_dir.join(&preset.dir);
+            let loaded = source::load_project_from_path(&dir).unwrap();
+            assert!(
+                loaded.diagnostics.is_empty(),
+                "{}: {:?}",
+                dir.display(),
+                loaded.diagnostics
+            );
+            let diagnostics = check::check_project(&loaded.project);
+            assert!(diagnostics.is_empty(), "{}: {diagnostics:?}", dir.display());
+        }
+    }
+
     fn showcase() -> ir::GrimoireProject {
         presets::builtin_project_presets()
             .into_iter()
@@ -137,7 +155,15 @@ mod tests {
         let project = showcase();
         assert!(check::check_project(&project).is_empty());
         for file in &project.files {
-            assert!(file.methods_source.is_some());
+            if file.kind == ir::PlaneKind::Enum {
+                assert!(!file.enum_variants.is_empty(), "{}", file.id);
+            } else {
+                assert!(
+                    !parser::format_methods_buffer(file).is_empty(),
+                    "{}",
+                    file.id
+                );
+            }
             let scene = layout::build_class_scene(&project, &file.id);
             assert!(!scene.commands.is_empty());
             assert!(!scene.zones.is_empty());
@@ -619,7 +645,7 @@ public func main() int {
             .find(|p| p.id == "school_student")
             .unwrap()
             .project;
-        let sc = layout::build_class_scene(&proj, "school/Student.magie");
+        let sc = layout::build_class_scene(&proj, "Student.magie");
         let cx = sc.center_x;
         let cy = sc.center_y;
 

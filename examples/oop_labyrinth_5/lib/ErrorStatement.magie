@@ -1,0 +1,22 @@
+// 引数・IO・形式・経路なしエラーを統一報告する静的クラス
+package lib
+
+import <stdio.h>
+
+class ErrorStatement {
+    public func arguments() {
+        printf("error ARGUMENTS\n")
+    }
+
+    public func io() {
+        printf("error IO\n")
+    }
+
+    public func format() {
+        printf("error FORMAT\n")
+    }
+
+    public func noroute() {
+        printf("error NO_ROUTE\n")
+    }
+}

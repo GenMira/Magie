@@ -1,0 +1,10 @@
+package showcase
+
+class People {
+    public string name
+    new People(string name) {
+        this.name = name
+    }
+
+    public func (People p) introduce() string => $"Person: {p.name}"
+}
